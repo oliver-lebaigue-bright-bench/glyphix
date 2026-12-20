@@ -13,10 +13,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.Login
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,6 +30,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.glyphix.app.ui.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.*
 
 /**
  * User Profile Screen replicating `Assets/user.png` and `Assets/profile.png`
@@ -103,9 +101,8 @@ fun ProfileScreen(
                 title = "Profile",
                 onMenuClick = { onDismiss() },
                 onProfileClick = { /* Already on profile */ },
-                avatarUrl = userProfile?.profilePictureUrl,
-                isProfileActive = true,
-                showBackButton = true
+                showBackButton = true,
+                showProfileAction = false
             )
 
             Column(
@@ -116,47 +113,48 @@ fun ProfileScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(28.dp)
             ) {
-                // Large Circular Avatar
-                Box(
-                    modifier = Modifier
-                        .size(130.dp)
-                        .clip(CircleShape)
-                        .background(mockupAccentColor().copy(alpha = 0.15f))
-                        .clickable {
-                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                // Large Circular Avatar with the camera badge outside the clip
+                Box(modifier = Modifier.size(130.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape)
+                            .background(mockupAccentColor().copy(alpha = 0.15f))
+                            .clickable {
+                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!userProfile?.profilePictureUrl.isNullOrEmpty()) {
+                            AsyncImage(
+                                model = userProfile?.profilePictureUrl,
+                                contentDescription = "Avatar",
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Crop
                             )
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (!userProfile?.profilePictureUrl.isNullOrEmpty()) {
-                        AsyncImage(
-                            model = userProfile?.profilePictureUrl,
-                            contentDescription = "Avatar",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.AccountCircle,
-                            contentDescription = null,
-                            tint = mockupAccentColor(),
-                            modifier = Modifier.size(110.dp)
-                        )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.AccountCircle,
+                                contentDescription = null,
+                                tint = mockupAccentColor(),
+                                modifier = Modifier.size(110.dp)
+                            )
+                        }
                     }
 
-                    // Small Camera Badge Overlay
+                    // Camera badge drawn on top, no longer clipped by the circle
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(6.dp)
                             .size(32.dp)
                             .background(mockupAccentColor(), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.CameraAlt,
+                            imageVector = Icons.Rounded.CameraAlt,
                             contentDescription = "Change photo",
                             tint = if (isGlass) Color.White else MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(16.dp)
@@ -186,7 +184,7 @@ fun ProfileScreen(
                             color = mockupTextColor()
                         )
                         Icon(
-                            imageVector = Icons.Outlined.Edit,
+                            imageVector = Icons.Rounded.Edit,
                             contentDescription = "Edit name",
                             tint = mockupSubtextColor(),
                             modifier = Modifier.size(18.dp)
@@ -282,9 +280,11 @@ fun ProfileScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(
-                                    text = "👑",
-                                    fontSize = 16.sp
+                                Icon(
+                                    imageVector = Icons.Rounded.EmojiEvents,
+                                    contentDescription = null,
+                                    tint = mockupAccentColor(),
+                                    modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     text = rankDisplay,
@@ -309,54 +309,9 @@ fun ProfileScreen(
                     }
                 }
 
-                // Account & Action Cards
-                MockupCard {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable {
-                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                onOpenLeaderboard()
-                            }
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.EmojiEvents,
-                                contentDescription = null,
-                                tint = mockupAccentColor(),
-                                modifier = Modifier.size(24.dp)
-                            )
-                            Column {
-                                Text(
-                                    text = "Global Leaderboard",
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = mockupTextColor()
-                                )
-                                Text(
-                                    text = "See top visualizer champions",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = mockupSubtextColor()
-                                )
-                            }
-                        }
-                        Icon(
-                            imageVector = Icons.Default.ChevronRight,
-                            contentDescription = null,
-                            tint = mockupSubtextColor()
-                        )
-                    }
-
-                    if (isAnonymous) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(vertical = 12.dp),
-                            color = mockupSubtextColor().copy(alpha = 0.1f)
-                        )
+                // Account action: single entry, no repeated leaderboard button
+                if (isAnonymous) {
+                    MockupCard {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -365,37 +320,27 @@ fun ProfileScreen(
                                     onGoogleSignIn()
                                 }
                                 .padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Login,
-                                    contentDescription = null,
-                                    tint = mockupAccentColor(),
-                                    modifier = Modifier.size(24.dp)
-                                )
-                                Column {
-                                    Text(
-                                        text = "Link Google Account",
-                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                                        color = mockupTextColor()
-                                    )
-                                    Text(
-                                        text = "Save stats & presets across devices",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = mockupSubtextColor()
-                                    )
-                                }
-                            }
                             Icon(
-                                imageVector = Icons.Default.ChevronRight,
+                                imageVector = Icons.AutoMirrored.Rounded.Login,
                                 contentDescription = null,
-                                tint = mockupSubtextColor()
+                                tint = mockupAccentColor(),
+                                modifier = Modifier.size(24.dp)
                             )
+                            Spacer(Modifier.width(14.dp))
+                            Column {
+                                Text(
+                                    text = "Link Google Account",
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = mockupTextColor()
+                                )
+                                Text(
+                                    text = "Save stats & presets across devices",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = mockupSubtextColor()
+                                )
+                            }
                         }
                     }
                 }

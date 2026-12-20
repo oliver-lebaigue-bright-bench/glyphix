@@ -25,17 +25,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.GridOn
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -69,6 +58,7 @@ import com.glyphix.app.model.DeviceProfile
 import com.glyphix.app.ui.*
 import java.util.Locale
 import kotlin.math.*
+import androidx.compose.material.icons.rounded.*
 
 private val COOL_PRESET_NAMES = listOf(
     "Neon Pulse", "Bass Quake", "Sonic Wave", "Strobe Surge",
@@ -239,7 +229,7 @@ fun CustomPresetEditorScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                Icons.Default.AutoAwesome,
+                                Icons.Rounded.AutoAwesome,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
@@ -267,7 +257,7 @@ fun CustomPresetEditorScreen(
                     if (editingKey != null) {
                         IconButton(onClick = { showDeleteConfirmDialog = true }) {
                             Icon(
-                                Icons.Outlined.Delete,
+                                Icons.Rounded.Delete,
                                 contentDescription = "Delete",
                                 tint = MaterialTheme.colorScheme.error
                             )
@@ -283,7 +273,7 @@ fun CustomPresetEditorScreen(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.padding(end = 8.dp)
                     ) {
-                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Apply", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
@@ -425,7 +415,7 @@ fun CustomPresetEditorScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Icon(
-                                Icons.Default.MusicNote,
+                                Icons.Rounded.MusicNote,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(14.dp)
@@ -465,7 +455,7 @@ fun CustomPresetEditorScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                Icons.Default.AutoAwesome,
+                                Icons.Rounded.AutoAwesome,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
@@ -487,7 +477,7 @@ fun CustomPresetEditorScreen(
                                 modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.Shuffle,
+                                    Icons.Rounded.Shuffle,
                                     contentDescription = "Random Vibe",
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(18.dp)
@@ -625,7 +615,7 @@ fun CustomPresetEditorScreen(
                         )
                     ) {
                         Icon(
-                            Icons.Default.AutoAwesome,
+                            Icons.Rounded.AutoAwesome,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
@@ -655,7 +645,7 @@ fun CustomPresetEditorScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Icon(
-                            Icons.Default.Tune,
+                            Icons.Rounded.Tune,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
@@ -681,7 +671,7 @@ fun CustomPresetEditorScreen(
                                 haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                             }) {
                                 Icon(
-                                    Icons.Default.Shuffle,
+                                    Icons.Rounded.Shuffle,
                                     contentDescription = "Random Name",
                                     modifier = Modifier.size(18.dp),
                                     tint = MaterialTheme.colorScheme.primary
@@ -713,7 +703,7 @@ fun CustomPresetEditorScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Icon(
-                                Icons.Outlined.Info,
+                                Icons.Rounded.Info,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier
@@ -794,7 +784,7 @@ fun CustomPresetEditorScreen(
                             onClick = {},
                             leadingIcon = {
                                 Icon(
-                                    Icons.Outlined.Memory,
+                                    Icons.Rounded.Memory,
                                     contentDescription = null,
                                     modifier = Modifier.size(15.dp),
                                     tint = MaterialTheme.colorScheme.primary
@@ -811,7 +801,7 @@ fun CustomPresetEditorScreen(
                             onClick = {},
                             leadingIcon = {
                                 Icon(
-                                    Icons.Outlined.GridOn,
+                                    Icons.Rounded.GridOn,
                                     contentDescription = null,
                                     modifier = Modifier.size(15.dp),
                                     tint = MaterialTheme.colorScheme.primary
@@ -840,7 +830,7 @@ fun CustomPresetEditorScreen(
                             contentColor = MaterialTheme.colorScheme.onPrimary
                         )
                     ) {
-                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Save & Apply Preset", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
                     }
@@ -864,7 +854,7 @@ fun CustomPresetEditorScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                Icons.Default.Layers,
+                                Icons.Rounded.Layers,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(18.dp)
@@ -923,7 +913,7 @@ fun CustomPresetEditorScreen(
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(
-                                            Icons.Default.MusicNote,
+                                            Icons.Rounded.MusicNote,
                                             contentDescription = null,
                                             tint = if (isCurrent) MaterialTheme.colorScheme.primary else mockupSubtextColor(),
                                             modifier = Modifier.size(16.dp)
@@ -967,7 +957,7 @@ fun CustomPresetEditorScreen(
                                             modifier = Modifier.size(32.dp)
                                         ) {
                                             Icon(
-                                                Icons.Outlined.Delete,
+                                                Icons.Rounded.Delete,
                                                 contentDescription = "Delete",
                                                 tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
                                                 modifier = Modifier.size(18.dp)
@@ -1028,13 +1018,13 @@ fun InspirationPresetButton(
     )
 
     val targetBgColor = when {
-        isSelected -> MaterialTheme.colorScheme.primary
-        else -> Color.White
+        isSelected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
 
     val targetContentColor = when {
-        isSelected -> MaterialTheme.colorScheme.onPrimary
-        else -> Color.Black
+        isSelected -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurface
     }
 
     val containerColor by animateColorAsState(
@@ -1075,7 +1065,7 @@ fun InspirationPresetButton(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
-                imageVector = if (isSelected) Icons.Default.Check else Icons.Default.AutoAwesome,
+                imageVector = if (isSelected) Icons.Rounded.Check else Icons.Rounded.AutoAwesome,
                 contentDescription = null,
                 modifier = Modifier.size(13.dp),
                 tint = if (isSelected) contentColor else MaterialTheme.colorScheme.primary

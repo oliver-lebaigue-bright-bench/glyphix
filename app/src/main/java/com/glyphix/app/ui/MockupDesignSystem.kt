@@ -4,24 +4,24 @@ import android.os.Build
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import android.graphics.RenderEffect
 import android.graphics.Shader
@@ -44,6 +44,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -58,13 +59,12 @@ import androidx.compose.ui.geometry.Rect
 import coil3.compose.AsyncImage
 import com.glyphix.app.R
 import com.glyphix.app.service.AudioCaptureService
-import compose.icons.FontAwesomeIcons
-import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.Trophy
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.*
 
 /**
  * Dynamic theme helper functions that respect the active theme
@@ -76,7 +76,9 @@ fun mockupSurfaceColor(): Color {
     return if (isGlass) {
         Color.White.copy(alpha = 0.12f)
     } else {
-        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+        // Solid scheme color: an alpha-modified color does not match any
+        // scheme role, so Surface fell back to black content color.
+        MaterialTheme.colorScheme.surfaceContainerLow
     }
 }
 
@@ -98,8 +100,8 @@ fun mockupAccentColor(): Color {
 }
 
 /**
- * Floating Pill Top App Bar replicating `page 3.png`, `profile.png`, `settings.png`, `stats.png`.
- * Floats directly over page content with no layout reservation.
+ * Flat top bar: no pill, no border, no shadow. Sits directly under the status
+ * bar so the content owns the visual hierarchy.
  */
 @Composable
 fun FloatingTopBar(
@@ -109,132 +111,107 @@ fun FloatingTopBar(
     avatarUrl: String? = null,
     isProfileActive: Boolean = false,
     showBackButton: Boolean = false,
+    showProfileAction: Boolean = true,
     onTitleLongClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val isGlass = LocalIsGlassTheme.current
     val haptics = LocalHapticFeedback.current
     val contentColor = mockupTextColor()
     val accentColor = mockupAccentColor()
 
-    val surfaceColor = if (isGlass) {
-        Color.White.copy(alpha = 0.16f)
-    } else {
-        MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)
-    }
-
-    val borderStroke = if (isGlass) {
-        BorderStroke(1.dp, Color.White.copy(alpha = 0.40f))
-    } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-    }
-
-    Surface(
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-            .height(56.dp)
-            .shadow(
-                elevation = if (isGlass) 0.dp else 4.dp,
-                shape = RoundedCornerShape(28.dp)
-            ),
-        shape = RoundedCornerShape(28.dp),
-        color = surfaceColor,
-        contentColor = contentColor,
-        border = borderStroke
+            .padding(start = 8.dp, end = 12.dp, top = 2.dp, bottom = 2.dp)
+            .height(44.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
+        // Left: Hamburger Menu Button or Back Button
+        if (showBackButton) {
+            GlyphixBackButton(
+                onClick = onMenuClick,
+                modifier = Modifier.size(40.dp)
+            )
+        } else {
+            IconButton(
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    onMenuClick()
+                }
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Menu,
+                    contentDescription = "Menu",
+                    tint = contentColor,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+
+        // Title: small dot-matrix wordmark, left aligned
+        Text(
+            text = title.uppercase(),
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontFamily = NDot55FontFamily,
+                fontWeight = FontWeight.Normal,
+                fontSize = 16.sp,
+                letterSpacing = 2.sp
+            ),
+            color = contentColor,
+            textAlign = TextAlign.Start,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .weight(1f)
+                .padding(start = 4.dp)
+                .then(
+                    if (onTitleLongClick != null) {
+                        Modifier.combinedClickable(
+                            onClick = {},
+                            onLongClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onTitleLongClick()
+                            }
+                        )
+                    } else Modifier
+                )
+        )
+
+        // Right: Profile Avatar Button
+        if (showProfileAction) Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .then(
+                    if (isProfileActive) {
+                        Modifier.background(
+                            color = accentColor.copy(alpha = 0.2f),
+                            shape = CircleShape
+                        )
+                    } else Modifier
+                )
+                .clickable {
+                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    onProfileClick()
+                },
+            contentAlignment = Alignment.Center
         ) {
-            // Left: Hamburger Menu Button or Back Button
-            if (showBackButton) {
-                GlyphixBackButton(
-                    onClick = onMenuClick,
-                    modifier = Modifier.size(40.dp).background(Color.Transparent, CircleShape)
+            if (!avatarUrl.isNullOrEmpty()) {
+                AsyncImage(
+                    model = avatarUrl,
+                    contentDescription = "Profile",
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape),
+                    contentScale = ContentScale.Crop
                 )
             } else {
-                IconButton(
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                        onMenuClick()
-                    }
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Menu,
-                        contentDescription = "Menu",
-                        tint = contentColor,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-            }
-
-            // Center: Screen Title
-            val titleFontFamily = LocalAppFontFamily.current
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontFamily = titleFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 20.sp,
-                    letterSpacing = if (titleFontFamily == NDot55FontFamily) 1.2.sp else 0.4.sp
-                ),
-                color = GlyphGreen,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .weight(1f)
-                    .then(
-                        if (onTitleLongClick != null) {
-                            Modifier.combinedClickable(
-                                onClick = {},
-                                onLongClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onTitleLongClick()
-                                }
-                            )
-                        } else Modifier
-                    )
-            )
-
-            // Right: Profile Avatar Button
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .then(
-                        if (isProfileActive) {
-                            Modifier.background(
-                                color = accentColor.copy(alpha = 0.2f),
-                                shape = CircleShape
-                            )
-                        } else Modifier
-                    )
-                    .clickable {
-                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                        onProfileClick()
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                if (!avatarUrl.isNullOrEmpty()) {
-                    AsyncImage(
-                        model = avatarUrl,
-                        contentDescription = "Profile",
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    Icon(
-                        imageVector = if (isProfileActive) Icons.Default.AccountCircle else Icons.Outlined.AccountCircle,
-                        contentDescription = "Profile",
-                        tint = if (isProfileActive) accentColor else contentColor,
-                        modifier = Modifier.size(30.dp)
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.AccountCircle,
+                    contentDescription = "Profile",
+                    tint = if (isProfileActive) accentColor else contentColor,
+                    modifier = Modifier.size(26.dp)
+                )
             }
         }
     }
@@ -244,6 +221,11 @@ fun FloatingTopBar(
  * Floating Dual Bottom Bar: 4-Item Nav Pill + Squircle FAB Button (`page 3.png`, `settings.png`).
  * Floats directly over page content with zero layout reservation.
  */
+/**
+ * Floating navigation toolbar: icon items in an M3 floating toolbar plus a
+ * circular action button (adapted from Green_Goblins' FloatingNavigationToolbar).
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun FloatingBottomBar(
     selectedTab: Tab,
@@ -255,308 +237,75 @@ fun FloatingBottomBar(
     modifier: Modifier = Modifier
 ) {
     val isGlass = LocalIsGlassTheme.current
-    val bananaMode = LocalBananaMode.current
-    val penisMode = LocalPenisMode.current
     val haptics = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
+    val navItems = remember { getNavItemsForTab(Tab.Audio) }
     val accentColor = mockupAccentColor()
-    val contentColor = mockupTextColor()
 
-    val navItems = remember(selectedTab) { getNavItemsForTab(selectedTab) }
-    val itemCount = navItems.size
-
-    // Adaptive width measurement for the pill
-    val textMeasurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    val labelStyle = MaterialTheme.typography.labelLarge.copy(
-        fontWeight = FontWeight.Bold,
-        fontSize = if (itemCount > 4) 14.sp else 15.sp
-    )
-    
-    val itemExtraWidthsPx = remember(navItems, labelStyle, density) {
-        navItems.map { item ->
-            val textWidth = textMeasurer.measure(
-                text = item.label,
-                style = labelStyle,
-                maxLines = 1,
-                softWrap = false
-            ).size.width.toFloat()
-            val spacing = with(density) { (if (itemCount > 4) 6.dp else 8.dp).toPx() }
-
-            val extraPaddingDp = when (item.tab) {
-                Tab.Leaderboard -> 14.dp
-                Tab.Settings -> 10.dp
-                else -> 6.dp
-            }
-            
-            val extraPadding = with(density) { (if (itemCount > 4) (extraPaddingDp * 0.6f) else extraPaddingDp).toPx() }
-            textWidth + spacing + extraPadding
-        }
-    }
-
-    // Animation orchestration for the "Collapse -> Bounce -> Expand" sequence
-    val animActiveIndex = remember { Animatable(navItems.indexOfFirst { it.tab == selectedTab }.coerceAtLeast(0).toFloat()) }
-    val animExpansion = remember { Animatable(1f) }
-    
-    var targetIndex by remember { mutableIntStateOf(navItems.indexOfFirst { it.tab == selectedTab }.coerceAtLeast(0)) }
-    var previousTab by remember { mutableStateOf(selectedTab) }
-
-    LaunchedEffect(selectedTab) {
-        if (selectedTab != previousTab) {
-            val newIndex = navItems.indexOfFirst { it.tab == selectedTab }.coerceAtLeast(0)
-            targetIndex = newIndex
-            
-            // Overlapping "Liquid" Transition
-            // Dip the expansion slightly to create a stretching/sliding effect
-            this.launch {
-                animExpansion.animateTo(0.10f, tween(140, easing = FastOutSlowInEasing))
-                animExpansion.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow))
-            }
-            
-            this.launch {
-                // Move the index indicator with a snappy spring
-                animActiveIndex.animateTo(
-                    newIndex.toFloat(), 
-                    spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessLow)
-                )
-            }
-            
-            previousTab = selectedTab
-        }
-    }
-
-    val navBgColor = if (isGlass) {
+    val toolbarColor = if (isGlass) {
         Color.White.copy(alpha = 0.15f)
     } else {
-        Color(0xFF0D0D0D).copy(alpha = 0.95f)
+        Color.Black
     }
 
-    val borderStroke = if (isGlass) {
-        BorderStroke(1.dp, Color.White.copy(alpha = 0.30f))
-    } else {
-        BorderStroke(1.dp, Color.White.copy(alpha = 0.05f))
-    }
-
-    Row(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        contentAlignment = Alignment.Center
     ) {
-        // Main Navigation Pill
-        Surface(
-            modifier = Modifier
-                .weight(1f)
-                .height(72.dp)
-                .shadow(
-                    elevation = if (isGlass) 0.dp else 8.dp,
-                    shape = RoundedCornerShape(36.dp)
-                ),
-            shape = RoundedCornerShape(36.dp),
-            color = navBgColor,
-            border = borderStroke
+        val showSelectedLabel = maxWidth >= 360.dp
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
         ) {
-            BoxWithConstraints(
+            HorizontalFloatingToolbar(
+                expanded = true,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                val totalWidthPx = constraints.maxWidth.toFloat()
-                val count = itemCount.toFloat()
-                
-                // Use the adaptive width for the current target tab
-                val targetExtraWidthPx = itemExtraWidthsPx.getOrNull(targetIndex) ?: 0f
-                val expansion = animExpansion.value
-                
-                // Calculate current slot widths based on expansion
-                val currentBaseWidthPx = (totalWidthPx - (targetExtraWidthPx * expansion)) / count
-
-                fun getCenterForIndex(idx: Float, isExpanded: Float): Float {
-                    val activeExtraWidth = targetExtraWidthPx * isExpanded
-                    val base = (totalWidthPx - activeExtraWidth) / count
-                    val slotIndex = idx.roundToInt().coerceIn(0, itemCount - 1)
-
-                    // Start position
-                    var x = 0f
-                    for (j in 0 until slotIndex) {
-                        x += base + (if (j == targetIndex) activeExtraWidth else 0f)
-                    }
-                    
-                    // Current slot width
-                    val currentSlotW = base + (if (slotIndex == targetIndex) activeExtraWidth else 0f)
-                    
-                    // Improved smooth transition calculation
-                    val totalSlotsWidth = totalWidthPx / count
-                    val linearX = idx * totalSlotsWidth + (totalSlotsWidth / 2f)
-                    val logicX = x + currentSlotW / 2f
-                    
-                    // Blend between linear and logic based on expansion to avoid jumps
-                    val frac = isExpanded.coerceIn(0f, 1f)
-                    return linearX + frac * (logicX - linearX)
-                }
-
-                val basePillWidthPx = with(density) { (if (itemCount > 4) 48.dp else 56.dp).toPx() }
-                val pillWidth = with(density) { 
-                    (basePillWidthPx + targetExtraWidthPx * expansion).toDp()
-                }
-                
-                // The Selection Indicator: Bouncy and Precisely Calculated
-                Box(
-                    modifier = Modifier
-                        .offset {
-                            val centerX = getCenterForIndex(animActiveIndex.value, expansion)
-                            IntOffset((centerX - pillWidth.toPx() / 2f).roundToInt(), 0)
-                        }
-                        .size(pillWidth, 56.dp)
-                        .background(accentColor, RoundedCornerShape(28.dp))
+                    // Weighted so the fixed-size action button is measured first;
+                    // otherwise the toolbar eats the row and squashes it.
+                    .weight(1f, fill = false)
+                    .widthIn(max = 480.dp)
+                    .shadow(if (isGlass) 0.dp else 12.dp, CircleShape),
+                colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
+                    toolbarContainerColor = toolbarColor
                 )
-
-                Row(modifier = Modifier.fillMaxSize()) {
-                    navItems.forEachIndexed { i, item ->
-                        val isSelected = selectedTab == item.tab
-                        val currentSlotWidth = with(density) { 
-                            (currentBaseWidthPx + (if (i == targetIndex) targetExtraWidthPx * expansion else 0f)).toDp() 
-                        }
-                        
-                        // Icon Pop Animation
-                        val iconScale by animateFloatAsState(
-                            targetValue = if (isSelected) 1.15f else 1.0f,
-                            animationSpec = spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMediumLow),
-                            label = "icon_pop"
-                        )
-                        val shakeRotation = remember { Animatable(0f) }
-
-                        Box(
-                            modifier = Modifier
-                                .width(currentSlotWidth)
-                                .fillMaxHeight()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null
-                                ) {
-                                    scope.launch {
-                                        // Delay the shake if we are moving the pill to a new tab
-                                        if (!isSelected) {
-                                            delay(320)
-                                        }
-                                        
-                                        // Playful shake: Right -> Left -> Settle
-                                        shakeRotation.animateTo(15f, spring(0.35f, Spring.StiffnessHigh))
-                                        shakeRotation.animateTo(-15f, spring(0.35f, Spring.StiffnessHigh))
-                                        shakeRotation.animateTo(0f, spring(Spring.DampingRatioHighBouncy, Spring.StiffnessMedium))
-                                    }
-                                    
-                                    if (!isSelected) {
-                                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                        onTabSelected(item.tab)
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier
-                                    .wrapContentWidth(unbounded = true)
-                                    .graphicsLayer {
-                                        scaleX = iconScale
-                                        scaleY = iconScale
-                                    }
-                            ) {
-                                // Icon container
-                                Box(
-                                    modifier = Modifier
-                                        .size(if (itemCount > 4) 36.dp else 40.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            color = if (isSelected) Color.White.copy(alpha = expansion.coerceIn(0f, 1f) * 0.9f) else Color.Transparent,
-                                            shape = CircleShape
-                                        )
-                                        .graphicsLayer {
-                                            rotationZ = shakeRotation.value
-                                        },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    val iconModifier = Modifier.size(if (itemCount > 4) 22.dp else 24.dp)
-                                    if (bananaMode && isSelected) {
-                                        Icon(painterResource(R.drawable.banana), null, tint = Color.Unspecified, modifier = iconModifier)
-                                    } else if (penisMode && isSelected) {
-                                        Icon(painterResource(R.drawable.penis), null, tint = Color.Unspecified, modifier = iconModifier)
-                                    } else if (item.icon != null) {
-                                        Icon(
-                                            imageVector = item.icon,
-                                            contentDescription = item.label,
-                                            tint = if (isSelected) {
-                                                if (expansion > 0.5f) Color.Black else contentColor.copy(alpha = 0.7f)
-                                            } else {
-                                                contentColor.copy(alpha = 0.7f)
-                                            },
-                                            modifier = iconModifier
-                                        )
-                                    } else if (item.iconRes != null) {
-                                        Icon(
-                                            painter = painterResource(item.iconRes),
-                                            contentDescription = item.label,
-                                            tint = if (isSelected) {
-                                                if (expansion > 0.5f) Color.Black else contentColor.copy(alpha = 0.7f)
-                                            } else {
-                                                contentColor.copy(alpha = 0.7f)
-                                            },
-                                            modifier = iconModifier
-                                        )
-                                    }
-                                }
-
-                                // Text Label: Never clipped, always sharp
-                                if (isSelected && expansion > 0.3f) {
-                                    Spacer(Modifier.width(if (itemCount > 4) 6.dp else 8.dp))
-                                    Text(
-                                        text = item.label,
-                                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = expansion),
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = if (itemCount > 4) 14.sp else 15.sp
-                                        ),
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Visible
-                                    )
-                                }
-                            }
-                        }
-                    }
+            ) {
+                navItems.forEach { item ->
+                    FloatingToolbarNavItem(
+                        item = item,
+                        selected = selectedTab == item.tab,
+                        showLabel = showSelectedLabel,
+                        onSelect = onTabSelected
+                    )
                 }
             }
-        }
 
-        val fabCornerRadius by animateDpAsState(
-            targetValue = if (isFabMenuExpanded) 24.dp else 28.dp,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
-            label = "fabCornerRadius"
-        )
-        val fabRotation by animateFloatAsState(
-            targetValue = if (isFabMenuExpanded) 90f else 0f,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
-            label = "fabRotation"
-        )
+        // Opening eases in; closing snaps out faster.
+        val fabOpen = isFabMenuExpanded
+        val fabEnterSpec = tween<Float>(240, easing = FastOutSlowInEasing)
+        val fabExitSpec = tween<Float>(170, easing = FastOutSlowInEasing)
 
-        val targetFabBg = when {
-            isRunning -> MaterialTheme.colorScheme.error // Stop is Red
-            isFabMenuExpanded -> accentColor
-            isGlass -> Color.White.copy(alpha = 0.25f)
-            else -> GlyphGreen // Play is #d5fc2d
-        }
         val fabBg by animateColorAsState(
-            targetValue = targetFabBg,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow),
+            targetValue = when {
+                isRunning -> MaterialTheme.colorScheme.error // Stop is Red
+                fabOpen -> accentColor
+                isGlass -> Color.White.copy(alpha = 0.25f)
+                else -> GlyphGreen // Play is #d5fc2d
+            },
+            animationSpec = tween(if (fabOpen) 240 else 170, easing = FastOutSlowInEasing),
             label = "fabBg"
         )
 
+        val fabRotation by animateFloatAsState(
+            targetValue = if (fabOpen) 90f else 0f,
+            animationSpec = if (fabOpen) fabEnterSpec else fabExitSpec,
+            label = "fabRotation"
+        )
+
         val fabScale by animateFloatAsState(
-            targetValue = if (isFabMenuExpanded) 1.05f else 1.0f,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+            targetValue = if (fabOpen) 1.05f else 1.0f,
+            animationSpec = if (fabOpen) fabEnterSpec else fabExitSpec,
             label = "fabScale"
         )
 
@@ -572,21 +321,17 @@ fun FloatingBottomBar(
             label = "idlePulse"
         )
 
-        // Action FAB Button
         Surface(
             modifier = Modifier
-                .size(72.dp)
+                .size(56.dp)
                 .graphicsLayer {
                     scaleX = fabScale
                     scaleY = fabScale
                 }
-                .shadow(
-                    elevation = if (isGlass) 0.dp else 8.dp,
-                    shape = RoundedCornerShape(fabCornerRadius)
-                ),
-            shape = RoundedCornerShape(fabCornerRadius),
+                .shadow(if (isGlass) 0.dp else 8.dp, CircleShape),
+            shape = CircleShape,
             color = fabBg,
-            border = borderStroke
+            contentColor = if (isRunning || isGlass) Color.White else MaterialTheme.colorScheme.onPrimary
         ) {
             Box(
                 modifier = Modifier
@@ -627,29 +372,27 @@ fun FloatingBottomBar(
                     when (state) {
                         "CLOSE" -> {
                             Icon(
-                                imageVector = Icons.Default.Close,
+                                imageVector = Icons.Rounded.Close,
                                 contentDescription = "Close Menu",
-                                tint = MaterialTheme.colorScheme.onPrimary,
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(28.dp)
                                     .graphicsLayer { rotationZ = fabRotation }
                             )
                         }
                         "STOP" -> {
                             Icon(
-                                imageVector = Icons.Default.Stop,
+                                imageVector = Icons.Rounded.Stop,
                                 contentDescription = "Stop Visualizer",
-                                tint = Color.White,
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier.size(28.dp)
                             )
                         }
                         else -> {
                             androidx.compose.foundation.Image(
                                 painter = painterResource(id = R.drawable.ic_waveform_selector),
                                 contentDescription = "Input Selector / Start Visualizer",
-                                colorFilter = ColorFilter.tint(Color.Black),
+                                colorFilter = ColorFilter.tint(if (isGlass) Color.White else Color.Black),
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(32.dp)
                                     .graphicsLayer {
                                         scaleX = idlePulse
                                         scaleY = idlePulse
@@ -658,6 +401,118 @@ fun FloatingBottomBar(
                         }
                     }
                 }
+            }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingToolbarNavItem(
+    item: TabItem,
+    selected: Boolean,
+    showLabel: Boolean,
+    onSelect: (Tab) -> Unit
+) {
+    val haptics = LocalHapticFeedback.current
+    val transition = updateTransition(targetState = selected, label = "navItem_${item.tab.name}")
+
+    val containerColor by transition.animateColor(
+        transitionSpec = { spring(stiffness = Spring.StiffnessMedium) },
+        label = "containerColor"
+    ) { isSelected ->
+        if (isSelected) {
+            if (LocalIsGlassTheme.current) Color.White.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.12f)
+        } else {
+            Color.Transparent
+        }
+    }
+    val contentColor by transition.animateColor(
+        transitionSpec = { spring(stiffness = Spring.StiffnessMedium) },
+        label = "contentColor"
+    ) { isSelected ->
+        if (isSelected) Color.White
+        else if (LocalIsGlassTheme.current) Color.White.copy(alpha = 0.65f)
+        else Color.White.copy(alpha = 0.82f)
+    }
+
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.91f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "pressScale"
+    )
+
+    Row(
+        modifier = Modifier
+            .scale(pressScale)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(containerColor)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.Tab
+            ) {
+                if (!selected) {
+                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    onSelect(item.tab)
+                }
+            }
+            .widthIn(min = 68.dp)
+            .padding(horizontal = 20.dp, vertical = 13.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Crossfade(
+            targetState = selected,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            ),
+            label = "iconCrossfade"
+        ) { isSelected ->
+            val icon = item.icon
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = item.label,
+                    tint = if (isSelected) Color.White
+                    else if (LocalIsGlassTheme.current) Color.White.copy(alpha = 0.65f)
+                    else Color.White.copy(alpha = 0.82f),
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = selected && showLabel,
+            enter = fadeIn(
+                spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+            ) + expandHorizontally(
+                animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium),
+                expandFrom = Alignment.Start
+            ),
+            exit = fadeOut(
+                spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+            ) + shrinkHorizontally(
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                shrinkTowards = Alignment.Start
+            )
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = item.label,
+                    color = contentColor,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -671,11 +526,11 @@ private data class TabItem(
 )
 
 private fun getTabItem(tab: Tab): TabItem = when (tab) {
-    Tab.Audio -> TabItem(Tab.Audio, icon = Icons.Default.MusicNote, label = "Audio")
-    Tab.Leaderboard -> TabItem(Tab.Leaderboard, icon = FontAwesomeIcons.Solid.Trophy, label = "Leaderboard")
-    Tab.Spotify -> TabItem(Tab.Spotify, icon = Icons.Default.GraphicEq, label = "Spotify")
-    Tab.Info -> TabItem(Tab.Info, icon = Icons.Default.Info, label = "Info")
-    Tab.Settings -> TabItem(Tab.Settings, icon = Icons.Default.Settings, label = "Settings")
+    Tab.Audio -> TabItem(Tab.Audio, icon = Icons.Rounded.MusicNote, label = "Audio")
+    Tab.Leaderboard -> TabItem(Tab.Leaderboard, icon = Icons.Rounded.EmojiEvents, label = "Leaderboard")
+    Tab.Spotify -> TabItem(Tab.Spotify, icon = Icons.Rounded.GraphicEq, label = "Spotify")
+    Tab.Info -> TabItem(Tab.Info, icon = Icons.Rounded.Info, label = "Info")
+    Tab.Settings -> TabItem(Tab.Settings, icon = Icons.Rounded.Settings, label = "Settings")
     else -> TabItem(tab, label = tab.label)
 }
 
@@ -683,8 +538,7 @@ private fun getNavItemsForTab(tab: Tab): List<TabItem> {
     return listOf(
         getTabItem(Tab.Audio),
         getTabItem(Tab.Leaderboard),
-        getTabItem(Tab.Settings),
-        getTabItem(Tab.Info)
+        getTabItem(Tab.Settings)
     )
 }
 
@@ -721,15 +575,15 @@ fun SpeedDialFabMenu(
     val sources = remember(isRunning) {
         val list = mutableListOf<Triple<String, ImageVector, AudioCaptureService.CaptureSource>>()
         if (isRunning) {
-            list.add(Triple("Stop Visualizer", Icons.Default.Stop, AudioCaptureService.CaptureSource.INTERNAL))
+            list.add(Triple("Stop Visualizer", Icons.Rounded.Stop, AudioCaptureService.CaptureSource.INTERNAL))
         }
         list.addAll(listOf(
-            Triple("Smart Source", Icons.Outlined.StarOutline, AudioCaptureService.CaptureSource.SMART),
-            Triple("Screen Capture", Icons.Outlined.Image, AudioCaptureService.CaptureSource.INTERNAL),
-            Triple("Android Visualizer", Icons.Outlined.MusicNote, AudioCaptureService.CaptureSource.VIZUALIZER),
-            Triple("Microphone", Icons.Outlined.Mic, AudioCaptureService.CaptureSource.MIC),
-            Triple("Spotify Player", Icons.Default.MusicNote, AudioCaptureService.CaptureSource.SPOTIFY),
-            Triple("Desktop Companion (UDP)", Icons.Outlined.Wifi, AudioCaptureService.CaptureSource.NETWORK)
+            Triple("Smart Source", Icons.Rounded.StarOutline, AudioCaptureService.CaptureSource.SMART),
+            Triple("Screen Capture", Icons.Rounded.Image, AudioCaptureService.CaptureSource.INTERNAL),
+            Triple("Android Visualizer", Icons.Rounded.MusicNote, AudioCaptureService.CaptureSource.VIZUALIZER),
+            Triple("Microphone", Icons.Rounded.Mic, AudioCaptureService.CaptureSource.MIC),
+            Triple("Spotify Player", Icons.Rounded.MusicNote, AudioCaptureService.CaptureSource.SPOTIFY),
+            Triple("Desktop Companion (UDP)", Icons.Rounded.Wifi, AudioCaptureService.CaptureSource.NETWORK)
         ))
         list
     }
@@ -748,18 +602,12 @@ fun SpeedDialFabMenu(
             visible = isExpanded,
             enter = slideInHorizontally(
                 initialOffsetX = { fullWidth -> fullWidth + 400 },
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioLowBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-            ) + fadeIn(animationSpec = tween(200)),
+                animationSpec = tween(260, easing = FastOutSlowInEasing)
+            ) + fadeIn(animationSpec = tween(180)),
             exit = slideOutHorizontally(
                 targetOffsetX = { fullWidth -> fullWidth + 400 },
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMedium
-                )
-            ) + fadeOut(animationSpec = tween(150))
+                animationSpec = tween(160, easing = FastOutSlowInEasing)
+            ) + fadeOut(animationSpec = tween(110))
         ) {
             StaggeredEntranceColumn(
                 modifier = modifier.padding(end = 16.dp, bottom = 8.dp),
@@ -769,7 +617,7 @@ fun SpeedDialFabMenu(
                 if (isRunning) {
                     AnimatedItem {
                         Surface(
-                            shape = RoundedCornerShape(28.dp),
+                            shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.error,
                             shadowElevation = if (isGlass) 0.dp else 4.dp,
                             onClick = {
@@ -784,7 +632,7 @@ fun SpeedDialFabMenu(
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.Stop,
+                                    imageVector = Icons.Rounded.Stop,
                                     contentDescription = "Stop",
                                     tint = Color.White,
                                     modifier = Modifier.size(24.dp)
@@ -805,7 +653,7 @@ fun SpeedDialFabMenu(
                         val itemTextColor = pillTextColor
 
                         Surface(
-                            shape = RoundedCornerShape(28.dp),
+                            shape = RoundedCornerShape(16.dp),
                             color = itemBg,
                             border = if (isGlass) {
                                 BorderStroke(1.dp, Color.White.copy(alpha = 0.45f))
@@ -874,7 +722,7 @@ fun HamburgerDropdownMenu(
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val xOffsetPx = with(density) { 16.dp.roundToPx() }
-    val yOffsetPx = with(density) { 68.dp.roundToPx() }
+    val yOffsetPx = with(density) { 52.dp.roundToPx() }
 
     Popup(
         alignment = Alignment.TopStart,
@@ -884,123 +732,100 @@ fun HamburgerDropdownMenu(
     ) {
         AnimatedVisibility(
             visible = isOpen,
+            // Only the card animates: ease in on open, ease out on close.
             enter = scaleIn(
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f),
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioLowBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                ),
-                initialScale = 0.8f
-            ) + fadeIn(animationSpec = tween(150)),
+                animationSpec = tween(240, easing = FastOutSlowInEasing),
+                initialScale = 0.94f
+            ) + fadeIn(animationSpec = tween(200)),
             exit = scaleOut(
                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f),
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = Spring.StiffnessMedium
-                ),
-                targetScale = 0.8f
-            ) + fadeOut(animationSpec = tween(100))
+                animationSpec = tween(180, easing = LinearOutSlowInEasing),
+                targetScale = 0.94f
+            ) + fadeOut(animationSpec = tween(140))
         ) {
             Surface(
                 modifier = modifier
                     .width(230.dp)
-                    .shadow(elevation = if (isGlass) 0.dp else 8.dp, shape = RoundedCornerShape(22.dp)),
-                shape = RoundedCornerShape(22.dp),
+                    .shadow(elevation = if (isGlass) 0.dp else 8.dp, shape = RoundedCornerShape(16.dp)),
+                shape = RoundedCornerShape(16.dp),
                 color = menuBg,
                 border = if (isGlass) BorderStroke(1.dp, Color.White.copy(alpha = 0.40f)) else BorderStroke(0.5.dp, textPrimary.copy(alpha = 0.12f))
             ) {
-                StaggeredEntranceColumn(
+                Column(
                     modifier = Modifier.padding(vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    AnimatedItem {
-                        HamburgerMenuItem(
-                            title = "Glyphs Controls",
-                            subtitle = "Zones, effects & calibration",
-                            icon = Icons.AutoMirrored.Filled.TrendingUp,
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                onSelectGlyphs()
-                                onDismiss()
-                            }
-                        )
-                    }
-                    AnimatedItem {
-                        HorizontalDivider(
-                            color = textPrimary.copy(alpha = 0.06f),
-                            modifier = Modifier.padding(horizontal = 14.dp)
-                        )
-                    }
+                    HamburgerMenuItem(
+                        title = "Glyphs Controls",
+                        subtitle = "Zones, effects & calibration",
+                        icon = Icons.AutoMirrored.Rounded.TrendingUp,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onSelectGlyphs()
+                            onDismiss()
+                        }
+                    )
+                    HorizontalDivider(
+                        color = textPrimary.copy(alpha = 0.06f),
+                        modifier = Modifier.padding(horizontal = 14.dp)
+                    )
 
-                    AnimatedItem {
-                        HamburgerMenuItem(
-                            title = "Spotify Player",
-                            subtitle = "Inbuilt music & search",
-                            icon = Icons.Default.MusicNote,
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                onSelectSpotify()
-                                onDismiss()
-                            }
-                        )
-                    }
-                    AnimatedItem {
-                        HorizontalDivider(
-                            color = textPrimary.copy(alpha = 0.06f),
-                            modifier = Modifier.padding(horizontal = 14.dp)
-                        )
-                    }
+                    HamburgerMenuItem(
+                        title = "Spotify Player",
+                        subtitle = "Inbuilt music & search",
+                        icon = Icons.Rounded.MusicNote,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onSelectSpotify()
+                            onDismiss()
+                        }
+                    )
+                    HorizontalDivider(
+                        color = textPrimary.copy(alpha = 0.06f),
+                        modifier = Modifier.padding(horizontal = 14.dp)
+                    )
 
-                    AnimatedItem {
-                        HamburgerMenuItem(
-                            title = "Haptics",
-                            subtitle = "Configure Haptic Viz",
-                            icon = Icons.Outlined.GraphicEq,
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                onSelectHaptics()
-                                onDismiss()
-                            }
-                        )
-                    }
-                    AnimatedItem {
-                        HorizontalDivider(
-                            color = textPrimary.copy(alpha = 0.06f),
-                            modifier = Modifier.padding(horizontal = 14.dp)
-                        )
-                    }
+                    HamburgerMenuItem(
+                        title = "Haptics",
+                        subtitle = "Configure Haptic Viz",
+                        icon = Icons.Rounded.GraphicEq,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onSelectHaptics()
+                            onDismiss()
+                        }
+                    )
+                    HorizontalDivider(
+                        color = textPrimary.copy(alpha = 0.06f),
+                        modifier = Modifier.padding(horizontal = 14.dp)
+                    )
 
-                    AnimatedItem {
-                        HamburgerMenuItem(
-                            title = "Overlays",
-                            subtitle = "Visuals & configurations",
-                            icon = Icons.Outlined.Info,
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                onSelectOverlays()
-                                onDismiss()
-                            }
-                        )
-                    }
-                    AnimatedItem {
-                        HorizontalDivider(
-                            color = textPrimary.copy(alpha = 0.06f),
-                            modifier = Modifier.padding(horizontal = 14.dp)
-                        )
-                    }
+                    HamburgerMenuItem(
+                        title = "Overlays",
+                        subtitle = "Visuals & configurations",
+                        icon = Icons.Rounded.Info,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onSelectOverlays()
+                            onDismiss()
+                        }
+                    )
+                    HorizontalDivider(
+                        color = textPrimary.copy(alpha = 0.06f),
+                        modifier = Modifier.padding(horizontal = 14.dp)
+                    )
 
-                    AnimatedItem {
-                        HamburgerMenuItem(
-                            title = "Torch",
-                            subtitle = "Configure Torch",
-                            icon = Icons.Outlined.FlashlightOn,
-                            onClick = {
-                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                onSelectTorch()
-                                onDismiss()
-                            }
-                        )
-                    }
+                    HamburgerMenuItem(
+                        title = "Torch",
+                        subtitle = "Configure Torch",
+                        icon = Icons.Rounded.FlashlightOn,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onSelectTorch()
+                            onDismiss()
+                        }
+                    )
                 }
             }
         }
@@ -1047,7 +872,7 @@ private fun HamburgerMenuItem(
             )
         }
         Icon(
-            imageVector = Icons.Default.ChevronRight,
+            imageVector = Icons.Rounded.ChevronRight,
             contentDescription = null,
             tint = textSecondary.copy(alpha = 0.6f),
             modifier = Modifier.size(18.dp)
@@ -1061,7 +886,7 @@ private fun HamburgerMenuItem(
 @Composable
 fun MockupCard(
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(24.dp),
+    shape: RoundedCornerShape = RoundedCornerShape(16.dp),
     containerColor: Color = mockupSurfaceColor(),
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -1140,10 +965,11 @@ fun MockupCard(
                 .shadow(elevation = 1.dp, shape = shape),
             shape = shape,
             color = containerColor,
-            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
         ) {
             Column(
-                modifier = Modifier.padding(20.dp),
+                modifier = Modifier.padding(16.dp),
                 content = content
             )
         }
@@ -1176,7 +1002,7 @@ fun MockupPillButton(
     val haptics = LocalHapticFeedback.current
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(12.dp),
         color = pillBg,
         border = if (isGlass) BorderStroke(0.5.dp, Color.White.copy(alpha = 0.35f)) else null,
         onClick = {
@@ -1205,7 +1031,7 @@ fun MockupPillButton(
                     label = "chevron_rot"
                 )
                 Icon(
-                    imageVector = Icons.Default.KeyboardArrowDown,
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
                     contentDescription = null,
                     tint = pillTextColor,
                     modifier = Modifier
@@ -1241,7 +1067,7 @@ fun MockupPillToggle(
     val haptics = LocalHapticFeedback.current
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(12.dp),
         color = pillBg,
         border = if (isGlass) BorderStroke(0.5.dp, Color.White.copy(alpha = 0.3f)) else null,
         onClick = {

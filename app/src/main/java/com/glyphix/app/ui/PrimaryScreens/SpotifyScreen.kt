@@ -14,9 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -51,6 +48,8 @@ import com.glyphix.app.R
 import com.glyphix.app.spotify.*
 import com.glyphix.app.ui.*
 import java.util.Locale
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.*
 
 private val SpotifyGreen = Color(0xFF1DB954)
 private val SpotifyDarkGreen = Color(0xFF14833B)
@@ -450,7 +449,7 @@ private fun SpotifyConnectHeroCard(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.MusicNote,
+                    imageVector = Icons.Rounded.MusicNote,
                     contentDescription = "Spotify",
                     tint = Color.White,
                     modifier = Modifier.size(42.dp)
@@ -485,8 +484,8 @@ private fun SpotifyConnectHeroCard(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SpotifyFeatureRow(icon = Icons.AutoMirrored.Outlined.QueueMusic, text = "Access your Library & Playlists")
-                SpotifyFeatureRow(icon = Icons.Outlined.Search, text = "On-demand song search & picking")
-                SpotifyFeatureRow(icon = Icons.Outlined.GraphicEq, text = "Zero-latency Glyph light synchronization")
+                SpotifyFeatureRow(icon = Icons.Rounded.Search, text = "On-demand song search & picking")
+                SpotifyFeatureRow(icon = Icons.Rounded.GraphicEq, text = "Zero-latency Glyph light synchronization")
             }
 
             Spacer(Modifier.height(4.dp))
@@ -515,7 +514,7 @@ private fun SpotifyConnectHeroCard(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Login,
+                            imageVector = Icons.AutoMirrored.Rounded.Login,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(22.dp)
@@ -606,7 +605,7 @@ private fun SpotifyUserHeaderCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.AccountCircle,
+                            imageVector = Icons.Rounded.AccountCircle,
                             contentDescription = null,
                             tint = SpotifyGreen,
                             modifier = Modifier.size(28.dp)
@@ -641,7 +640,7 @@ private fun SpotifyUserHeaderCard(
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 IconButton(onClick = onRefresh) {
                     Icon(
-                        imageVector = Icons.Default.Refresh,
+                        imageVector = Icons.Rounded.Refresh,
                         contentDescription = "Refresh",
                         tint = mockupSubtextColor(),
                         modifier = Modifier.size(22.dp)
@@ -649,7 +648,7 @@ private fun SpotifyUserHeaderCard(
                 }
                 IconButton(onClick = onLogout) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Logout,
+                        imageVector = Icons.AutoMirrored.Rounded.Logout,
                         contentDescription = "Logout",
                         tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
                         modifier = Modifier.size(20.dp)
@@ -716,7 +715,7 @@ private fun SpotifyNowPlayingCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.MusicNote,
+                            imageVector = Icons.Rounded.MusicNote,
                             contentDescription = null,
                             tint = Color.White.copy(alpha = 0.6f),
                             modifier = Modifier.size(32.dp)
@@ -752,7 +751,7 @@ private fun SpotifyNowPlayingCard(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Speaker,
+                                imageVector = Icons.Rounded.Speaker,
                                 contentDescription = null,
                                 tint = SpotifyGreen,
                                 modifier = Modifier.size(12.dp)
@@ -816,7 +815,7 @@ private fun SpotifyNowPlayingCard(
                 IconButton(onClick = onToggleShuffle) {
                     val isShuffle = playbackState?.shuffle_state == true
                     Icon(
-                        imageVector = Icons.Default.Shuffle,
+                        imageVector = Icons.Rounded.Shuffle,
                         contentDescription = "Shuffle",
                         tint = if (isShuffle) SpotifyGreen else mockupSubtextColor().copy(alpha = 0.5f),
                         modifier = Modifier.size(20.dp)
@@ -826,7 +825,7 @@ private fun SpotifyNowPlayingCard(
                 // Previous
                 IconButton(onClick = onPrevious) {
                     Icon(
-                        imageVector = Icons.Default.SkipPrevious,
+                        imageVector = Icons.Rounded.SkipPrevious,
                         contentDescription = "Previous",
                         tint = mockupTextColor(),
                         modifier = Modifier.size(28.dp)
@@ -844,7 +843,7 @@ private fun SpotifyNowPlayingCard(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = if (isPlaying) "Pause" else "Play",
                             tint = Color.White,
                             modifier = Modifier.size(30.dp)
@@ -855,7 +854,7 @@ private fun SpotifyNowPlayingCard(
                 // Next
                 IconButton(onClick = onNext) {
                     Icon(
-                        imageVector = Icons.Default.SkipNext,
+                        imageVector = Icons.Rounded.SkipNext,
                         contentDescription = "Next",
                         tint = mockupTextColor(),
                         modifier = Modifier.size(28.dp)
@@ -867,7 +866,7 @@ private fun SpotifyNowPlayingCard(
                     val repeatMode = playbackState?.repeat_state ?: "off"
                     val isRepeat = repeatMode != "off"
                     Icon(
-                        imageVector = if (repeatMode == "track") Icons.Default.RepeatOne else Icons.Default.Repeat,
+                        imageVector = if (repeatMode == "track") Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                         contentDescription = "Repeat",
                         tint = if (isRepeat) SpotifyGreen else mockupSubtextColor().copy(alpha = 0.5f),
                         modifier = Modifier.size(20.dp)
@@ -904,7 +903,7 @@ private fun SpotifySearchCard(
                 modifier = Modifier.size(28.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Search,
+                    imageVector = Icons.Rounded.Search,
                     contentDescription = "Search",
                     tint = SpotifyGreen,
                     modifier = Modifier.size(22.dp)
@@ -948,7 +947,7 @@ private fun SpotifySearchCard(
                     keyboardController?.hide()
                 }) {
                     Icon(
-                        imageVector = Icons.Default.Close,
+                        imageVector = Icons.Rounded.Close,
                         contentDescription = "Clear",
                         tint = mockupSubtextColor(),
                         modifier = Modifier.size(18.dp)
@@ -1001,7 +1000,7 @@ private fun SpotifyPlaylistCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                        imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                         contentDescription = null,
                         tint = Color.White.copy(alpha = 0.6f),
                         modifier = Modifier.size(36.dp)
@@ -1076,7 +1075,7 @@ private fun SpotifyTrackItemCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.MusicNote,
+                        imageVector = Icons.Rounded.MusicNote,
                         contentDescription = null,
                         tint = Color.White.copy(alpha = 0.6f),
                         modifier = Modifier.size(22.dp)
@@ -1114,7 +1113,7 @@ private fun SpotifyTrackItemCard(
             )
 
             Icon(
-                imageVector = if (isCurrent && isPlaying) Icons.Default.Equalizer else Icons.Default.PlayArrow,
+                imageVector = if (isCurrent && isPlaying) Icons.Rounded.Equalizer else Icons.Rounded.PlayArrow,
                 contentDescription = "Play",
                 tint = if (isCurrent) SpotifyGreen else mockupSubtextColor().copy(alpha = 0.7f),
                 modifier = Modifier.size(20.dp)
@@ -1195,7 +1194,7 @@ private fun SpotifyPlaylistDetailsCard(
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
-                                    imageVector = Icons.Default.PlayArrow,
+                                    imageVector = Icons.Rounded.PlayArrow,
                                     contentDescription = "Play Playlist",
                                     tint = Color.White,
                                     modifier = Modifier.size(20.dp)
@@ -1206,7 +1205,7 @@ private fun SpotifyPlaylistDetailsCard(
 
                     IconButton(onClick = onClose) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = Icons.Rounded.Close,
                             contentDescription = "Close",
                             tint = mockupSubtextColor()
                         )
@@ -1245,7 +1244,7 @@ private fun SpotifyPlaylistDetailsCard(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(imageVector = Icons.Default.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Icon(imageVector = Icons.Rounded.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(text = "Play Playlist", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
@@ -1254,7 +1253,7 @@ private fun SpotifyPlaylistDetailsCard(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(imageVector = Icons.Default.Key, contentDescription = null, tint = SpotifyGreen, modifier = Modifier.size(16.dp))
+                            Icon(imageVector = Icons.Rounded.Key, contentDescription = null, tint = SpotifyGreen, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(text = "Unlock Tracks", color = mockupTextColor(), fontSize = 13.sp)
                         }
@@ -1302,7 +1301,7 @@ private fun SpotifyCustomClientIdDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Key,
+                    imageVector = Icons.Rounded.Key,
                     contentDescription = null,
                     tint = SpotifyGreen
                 )
@@ -1333,7 +1332,7 @@ private fun SpotifyCustomClientIdDialog(
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.OpenInNew,
+                        imageVector = Icons.Rounded.OpenInNew,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                         tint = SpotifyGreen
@@ -1440,7 +1439,7 @@ private fun SpotifyCopyFieldRow(
                 modifier = Modifier.size(32.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.ContentCopy,
+                    imageVector = Icons.Rounded.ContentCopy,
                     contentDescription = "Copy",
                     tint = SpotifyGreen,
                     modifier = Modifier.size(16.dp)

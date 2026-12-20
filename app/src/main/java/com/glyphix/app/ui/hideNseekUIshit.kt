@@ -32,6 +32,7 @@ internal fun MainOverlays(
     val isShowingStats by viewModel.isShowingStats.collectAsStateWithLifecycle()
     val isShowingProfile by viewModel.isShowingProfile.collectAsStateWithLifecycle()
     val isShowingProfileSetup by viewModel.isShowingProfileSetup.collectAsStateWithLifecycle()
+    val isShowingAbout by viewModel.isShowingAbout.collectAsStateWithLifecycle()
     val isShowingGlyphs by viewModel.isShowingGlyphs.collectAsStateWithLifecycle()
     val isShowingHaptics by viewModel.isShowingHaptics.collectAsStateWithLifecycle()
     val isShowingFlashlight by viewModel.isShowingFlashlight.collectAsStateWithLifecycle()
@@ -59,6 +60,20 @@ internal fun MainOverlays(
                     viewModel.showLeaderboard()
                 },
                 onGoogleSignIn = onGoogleSignIn
+            )
+        }
+    }
+
+    AnimatedVisibility(
+        visible = isShowingAbout,
+        enter = slideInVertically { it } + fadeIn(),
+        exit = slideOutVertically { it } + fadeOut()
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            GlyphixBackground()
+            AboutScreen(
+                viewModel = viewModel,
+                onDismiss = { viewModel.hideAbout() }
             )
         }
     }

@@ -9,9 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import compose.icons.FontAwesomeIcons
-import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +21,8 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.glyphix.app.R
 import com.glyphix.app.model.UserProfile
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 
 @Composable
 fun ProfileSetupDialog(
@@ -81,7 +80,7 @@ fun ProfileSetupDialog(
                         )
                     } else {
                         Icon(
-                            FontAwesomeIcons.Solid.User,
+                            Icons.Rounded.Person,
                             contentDescription = null,
                             modifier = Modifier.size(48.dp),
                             tint = MaterialTheme.colorScheme.primary
@@ -95,7 +94,7 @@ fun ProfileSetupDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            FontAwesomeIcons.Solid.Camera,
+                            Icons.Rounded.PhotoCamera,
                             null,
                             tint = Color.White,
                             modifier = Modifier.size(24.dp)

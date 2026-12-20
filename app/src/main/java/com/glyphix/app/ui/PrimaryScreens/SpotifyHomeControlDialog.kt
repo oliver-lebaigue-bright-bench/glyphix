@@ -10,9 +10,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.*
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,6 +35,8 @@ import com.glyphix.app.spotify.SpotifyPlaybackState
 import com.glyphix.app.spotify.SpotifyRepository
 import com.glyphix.app.ui.*
 import java.util.Locale
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.*
 
 private val SpotifyGreen = Color(0xFF1DB954)
 
@@ -147,7 +146,7 @@ fun SpotifyHomeControlDialog(
                             modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Close,
+                                imageVector = Icons.Rounded.Close,
                                 contentDescription = "Close",
                                 tint = mockupSubtextColor(),
                                 modifier = Modifier.size(20.dp)
@@ -181,7 +180,7 @@ fun SpotifyHomeControlDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.MusicNote,
+                                    imageVector = Icons.Rounded.MusicNote,
                                     contentDescription = null,
                                     tint = Color.White.copy(alpha = 0.6f),
                                     modifier = Modifier.size(30.dp)
@@ -271,7 +270,7 @@ fun SpotifyHomeControlDialog(
                             }
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Shuffle,
+                                imageVector = Icons.Rounded.Shuffle,
                                 contentDescription = "Shuffle",
                                 tint = if (playbackState?.shuffle_state == true) SpotifyGreen else mockupSubtextColor(),
                                 modifier = Modifier.size(22.dp)
@@ -286,7 +285,7 @@ fun SpotifyHomeControlDialog(
                             }
                         ) {
                             Icon(
-                                imageVector = Icons.Default.SkipPrevious,
+                                imageVector = Icons.Rounded.SkipPrevious,
                                 contentDescription = "Previous",
                                 tint = mockupTextColor(),
                                 modifier = Modifier.size(30.dp)
@@ -313,7 +312,7 @@ fun SpotifyHomeControlDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = if (isPlaying) "Pause" else "Play",
                                 tint = Color.White,
                                 modifier = Modifier.size(32.dp)
@@ -328,7 +327,7 @@ fun SpotifyHomeControlDialog(
                             }
                         ) {
                             Icon(
-                                imageVector = Icons.Default.SkipNext,
+                                imageVector = Icons.Rounded.SkipNext,
                                 contentDescription = "Next",
                                 tint = mockupTextColor(),
                                 modifier = Modifier.size(30.dp)
@@ -344,7 +343,7 @@ fun SpotifyHomeControlDialog(
                             }
                         ) {
                             Icon(
-                                imageVector = if (repeatMode == "track") Icons.Default.RepeatOne else Icons.Default.Repeat,
+                                imageVector = if (repeatMode == "track") Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                                 contentDescription = "Repeat",
                                 tint = if (repeatMode != "off") SpotifyGreen else mockupSubtextColor(),
                                 modifier = Modifier.size(22.dp)
@@ -369,7 +368,7 @@ fun SpotifyHomeControlDialog(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                                imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                                 contentDescription = null,
                                 tint = SpotifyGreen,
                                 modifier = Modifier.size(18.dp)
@@ -383,7 +382,7 @@ fun SpotifyHomeControlDialog(
                                 color = mockupTextColor()
                             )
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                                 contentDescription = null,
                                 tint = mockupSubtextColor(),
                                 modifier = Modifier.size(16.dp)

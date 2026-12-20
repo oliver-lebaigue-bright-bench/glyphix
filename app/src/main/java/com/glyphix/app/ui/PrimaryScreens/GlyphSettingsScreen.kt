@@ -40,9 +40,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import compose.icons.FontAwesomeIcons
-import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.*
+import androidx.compose.material.icons.Icons
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -68,6 +66,7 @@ import com.glyphix.app.service.AudioCaptureService
 import com.glyphix.app.logic.AutoPresetEngine
 import com.glyphix.app.ui.*
 import kotlin.math.pow
+import androidx.compose.material.icons.rounded.*
 
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -222,7 +221,7 @@ internal fun GlyphsScreen(
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(
-                                    imageVector = FontAwesomeIcons.Solid.Magic,
+                                    imageVector = Icons.Rounded.Tune,
                                     contentDescription = null,
                                     tint = if (isAutoPresetEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
@@ -321,7 +320,7 @@ internal fun GlyphsScreen(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             Icon(
-                                                imageVector = FontAwesomeIcons.Solid.Music,
+                                                imageVector = Icons.Rounded.MusicNote,
                                                 contentDescription = null,
                                                 modifier = Modifier.size(16.dp),
                                                 tint = MaterialTheme.colorScheme.primary
@@ -441,7 +440,7 @@ internal fun GlyphsScreen(
                                                 modifier = Modifier.padding(start = 4.dp)
                                             ) {
                                                 Icon(
-                                                    FontAwesomeIcons.Solid.Edit,
+                                                    Icons.Rounded.Edit,
                                                     contentDescription = "Edit Custom Preset",
                                                     modifier = Modifier.size(16.dp),
                                                     tint = MaterialTheme.colorScheme.primary
@@ -452,7 +451,7 @@ internal fun GlyphsScreen(
                                                 modifier = Modifier.padding(start = 4.dp)
                                             ) {
                                                 Icon(
-                                                    FontAwesomeIcons.Solid.Trash,
+                                                    Icons.Rounded.Delete,
                                                     contentDescription = "Delete Local Preset",
                                                     modifier = Modifier.size(16.dp),
                                                     tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
@@ -472,7 +471,7 @@ internal fun GlyphsScreen(
                                             shape = RoundedCornerShape(12.dp),
                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                         ) {
-                                            Icon(FontAwesomeIcons.Solid.Plus, contentDescription = null, modifier = Modifier.size(12.dp))
+                                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(12.dp))
                                             Spacer(Modifier.width(6.dp))
                                             Text("Custom Preset Maker", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                         }
@@ -648,10 +647,10 @@ internal fun GlyphsScreen(
 
                         ExpressiveSplitButton(
                             primaryText = if (isUpdateAvailable) "Update Now" else "Check GitHub",
-                            primaryIcon = if (configStatus is MainViewModel.ConfigUpdateStatus.Updating) FontAwesomeIcons.Solid.Sync else FontAwesomeIcons.Solid.CloudDownloadAlt,
+                            primaryIcon = if (configStatus is MainViewModel.ConfigUpdateStatus.Updating) Icons.Rounded.Sync else Icons.Rounded.CloudDownload,
                             onPrimaryClick = { viewModel.updateZonesConfig() },
                             secondaryText = "Local",
-                            secondaryIcon = FontAwesomeIcons.Solid.FolderOpen,
+                            secondaryIcon = Icons.Rounded.FolderOpen,
                             onSecondaryClick = { filePickerLauncher.launch("*/*") },
                             enabled = configStatus is MainViewModel.ConfigUpdateStatus.Idle,
                             modifier = Modifier.fillMaxWidth()
@@ -824,7 +823,7 @@ fun LiveStreamGraphCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(
-                        FontAwesomeIcons.Solid.ChartArea,
+                        Icons.Rounded.AreaChart,
                         contentDescription = null,
                         modifier = Modifier.size(13.dp),
                         tint = MaterialTheme.colorScheme.primary

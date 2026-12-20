@@ -13,14 +13,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.outlined.GridOn
-import androidx.compose.material.icons.outlined.Memory
-import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -42,6 +34,7 @@ import com.glyphix.app.ui.mockupSurfaceColor
 import com.glyphix.app.ui.mockupTextColor
 import com.glyphix.app.ui.mockupSubtextColor
 import java.util.Locale
+import androidx.compose.material.icons.rounded.*
 
 private val INSPIRATION_VIBES = listOf(
     "Heavy EDM Drop" to "Explosive 808 sub-bass on battery and camera, with high-intensity progressive synth rises on the arc.",
@@ -114,7 +107,7 @@ fun AiPresetGeneratorSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        Icons.Default.AutoAwesome,
+                        Icons.Rounded.AutoAwesome,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp)
@@ -171,7 +164,7 @@ fun AiPresetGeneratorSheet(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.CheckCircle,
+                                    Icons.Rounded.CheckCircle,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(16.dp)
@@ -219,7 +212,7 @@ fun AiPresetGeneratorSheet(
                                 onClick = {},
                                 leadingIcon = {
                                     Icon(
-                                        Icons.Outlined.Speed,
+                                        Icons.Rounded.Speed,
                                         contentDescription = null,
                                         modifier = Modifier.size(14.dp),
                                         tint = MaterialTheme.colorScheme.primary
@@ -232,7 +225,7 @@ fun AiPresetGeneratorSheet(
                                 onClick = {},
                                 leadingIcon = {
                                     Icon(
-                                        Icons.Outlined.GridOn,
+                                        Icons.Rounded.GridOn,
                                         contentDescription = null,
                                         modifier = Modifier.size(14.dp),
                                         tint = MaterialTheme.colorScheme.primary
@@ -262,7 +255,7 @@ fun AiPresetGeneratorSheet(
                     )
                 ) {
                     Icon(
-                        Icons.Default.Check,
+                        Icons.Rounded.Check,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
@@ -285,7 +278,7 @@ fun AiPresetGeneratorSheet(
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Icon(
-                        Icons.Default.Refresh,
+                        Icons.Rounded.Refresh,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp)
                     )
@@ -316,7 +309,7 @@ fun AiPresetGeneratorSheet(
                                 modifier = Modifier.size(28.dp)
                             ) {
                                 Icon(
-                                    Icons.Default.Shuffle,
+                                    Icons.Rounded.Shuffle,
                                     contentDescription = "Random Prompt",
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(16.dp)
@@ -446,7 +439,7 @@ fun AiPresetGeneratorSheet(
                     )
                 ) {
                     Icon(
-                        Icons.Default.AutoAwesome,
+                        Icons.Rounded.AutoAwesome,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )

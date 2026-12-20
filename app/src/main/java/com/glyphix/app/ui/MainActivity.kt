@@ -261,7 +261,6 @@ class MainActivity : ComponentActivity() {
             val selectedTheme by viewModel.selectedTheme.collectAsStateWithLifecycle()
             val selectedFont by viewModel.selectedFont.collectAsStateWithLifecycle()
             val bananaMode by viewModel.bananaModeEnabled.collectAsStateWithLifecycle()
-            val penisMode by viewModel.penisModeEnabled.collectAsStateWithLifecycle()
             val musicThemeColor by viewModel.musicThemeColor.collectAsStateWithLifecycle()
             val isRunning by viewModel.runningState.collectAsStateWithLifecycle()
 
@@ -301,7 +300,6 @@ class MainActivity : ComponentActivity() {
                 themeName = selectedTheme,
                 fontName = selectedFont,
                 bananaMode = bananaMode,
-                penisMode = penisMode,
                 musicPrimaryColor = musicThemeColor,
             ) {
                 val isMonsterTheme = selectedTheme.startsWith("Monster")
@@ -309,7 +307,7 @@ class MainActivity : ComponentActivity() {
                 Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     GlyphixBackground()
 
-                    if (isMonsterTheme && !bananaMode && !penisMode) {
+                    if (isMonsterTheme && !bananaMode) {
                         val clawFilter = if (selectedTheme == "Monster Ultra White") {
                             androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFF888888))
                         } else {
@@ -592,8 +590,7 @@ internal fun GlyphixApp(
         listOf(
             Tab.Audio,
             Tab.Leaderboard,
-            Tab.Settings,
-            Tab.Info
+            Tab.Settings
         )
     }
 
@@ -641,7 +638,6 @@ internal fun GlyphixApp(
 
     val isGlass = LocalIsGlassTheme.current
     val bananaMode = LocalBananaMode.current
-    val penisMode = LocalPenisMode.current
     val selectedTheme by viewModel.selectedTheme.collectAsStateWithLifecycle()
     val isMonster = selectedTheme.startsWith("Monster")
     val isFabMenuExpanded by viewModel.isFabMenuExpanded.collectAsStateWithLifecycle()
@@ -661,7 +657,7 @@ internal fun GlyphixApp(
         Tab.Settings -> "Settings"
     }
 
-    val pagePadding = PaddingValues(bottom = 100.dp, top = 6.dp)
+    val pagePadding = PaddingValues(bottom = 150.dp)
 
     Column(
         modifier = Modifier
@@ -724,16 +720,12 @@ internal fun GlyphixApp(
                         val absOffset = pageOffset.coerceIn(-1f, 1f).let { kotlin.math.abs(it) }
                         val fraction = 1f - absOffset
 
-                        val scale = 0.82f + (1f - 0.82f) * fraction
+                        val scale = 0.92f + (1f - 0.92f) * fraction
                         scaleX = scale
                         scaleY = scale
                         alpha = fraction.pow(1.5f) // Softer fade
 
-                        val maxRotation = 10f
-                        val rotationAmount = maxRotation * (1f - fraction)
-                        rotationZ = if (pageOffset > 0) -rotationAmount else rotationAmount
-                        
-                        translationY = 50f * (1f - fraction)
+                        translationY = 24f * (1f - fraction)
                     }
             ) {
                 when (tab) {
@@ -744,7 +736,6 @@ internal fun GlyphixApp(
                         val captureSource by viewModel.captureSource.collectAsStateWithLifecycle()
                         val latencyWizardState by viewModel.latencyWizardState.collectAsStateWithLifecycle()
                         val bananaMode by viewModel.bananaModeEnabled.collectAsStateWithLifecycle()
-                        val penisMode by viewModel.penisModeEnabled.collectAsStateWithLifecycle()
                         val spotifyPlaybackState by viewModel.spotifyRepository.playbackState.collectAsStateWithLifecycle()
                         val networkPacketsReceived by viewModel.networkPacketsReceived.collectAsStateWithLifecycle()
                         val pcPacketsSent by viewModel.pcPacketsSent.collectAsStateWithLifecycle()
@@ -813,7 +804,6 @@ internal fun GlyphixApp(
                             onRunLatencyWizard = { viewModel.runLatencyWizard() },
                             onResetLatencyWizard = { viewModel.resetLatencyWizard() },
                             bananaMode = bananaMode,
-                            penisMode = penisMode,
                             spotifyPlaybackState = spotifyPlaybackState,
                             onSpotifyTogglePlay = { viewModel.spotifyRepository.togglePlayPause() },
                             onSpotifyNext = { viewModel.spotifyRepository.skipNext() },

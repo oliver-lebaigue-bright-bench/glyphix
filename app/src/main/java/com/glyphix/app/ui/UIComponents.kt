@@ -18,14 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.FlashlightOn
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -86,8 +78,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
@@ -141,14 +131,6 @@ import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.star
 import androidx.graphics.shapes.toPath
 import com.glyphix.app.R
-import compose.icons.FontAwesomeIcons
-import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.Bolt
-import compose.icons.fontawesomeicons.solid.Cog
-import compose.icons.fontawesomeicons.solid.LayerGroup
-import compose.icons.fontawesomeicons.solid.MobileAlt
-import compose.icons.fontawesomeicons.solid.Music
-import compose.icons.fontawesomeicons.solid.Trophy
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -171,6 +153,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import android.graphics.Shader
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.*
 
 // Linear position (0..1) to Logarithmic Frequency (20..2000)
 fun lerpLog(value: Float, min: Float, max: Float): Float {
@@ -321,7 +305,6 @@ fun DashboardTile(
     val haptics = LocalHapticFeedback.current
     val isGlass = LocalIsGlassTheme.current
     val bananaMode = LocalBananaMode.current
-    val penisMode = LocalPenisMode.current
 
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -396,13 +379,6 @@ fun DashboardTile(
                 if (bananaMode) {
                     Icon(
                         painter = painterResource(R.drawable.banana),
-                        contentDescription = null,
-                        tint = Color.Unspecified,
-                        modifier = Modifier.size(32.dp)
-                    )
-                } else if (penisMode) {
-                    Icon(
-                        painter = painterResource(R.drawable.penis),
                         contentDescription = null,
                         tint = Color.Unspecified,
                         modifier = Modifier.size(32.dp)
@@ -537,8 +513,8 @@ fun ExpressiveSplitButton(
             .fillMaxWidth()
             .height(56.dp)
             .background(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                shape = RoundedCornerShape(20.dp)
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(14.dp)
             )
             .padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -666,7 +642,7 @@ fun FlowRowScope.OptionTile(
 
     // Corner Radius Animation
     val m3eEnabled = LocalM3EEnabled.current
-    val targetRadius = if (isSelected && enabled) 32.dp else 20.dp
+    val targetRadius = if (isSelected && enabled) 16.dp else 12.dp
     val animatedRadius by animateDpAsState(
         targetValue = targetRadius,
         animationSpec = if (m3eEnabled) {
@@ -750,17 +726,9 @@ fun FlowRowScope.OptionTile(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val bananaMode = LocalBananaMode.current
-                val penisMode = LocalPenisMode.current
                 if (bananaMode && isSelected) {
                     Icon(
                         painter = painterResource(R.drawable.banana),
-                        contentDescription = null,
-                        tint = Color.Unspecified,
-                        modifier = Modifier.size(20.dp)
-                    )
-                } else if (penisMode && isSelected) {
-                    Icon(
-                        painter = painterResource(R.drawable.penis),
                         contentDescription = null,
                         tint = Color.Unspecified,
                         modifier = Modifier.size(20.dp)
@@ -976,57 +944,6 @@ fun GlyphixBackground(modifier: Modifier = Modifier) {
             }
         }
 
-        if (LocalPenisMode.current) {
-            val infiniteTransition = rememberInfiniteTransition(label = "penis_party")
-            
-            for (i in 0 until 20) {
-                val duration = remember(i) { (2500..7000).random() }
-                val delay = remember(i) { (0..4000).random() }
-                val startX = remember(i) { (0..100).random() / 100f }
-                val sizeMult = remember(i) { 1.3f + (0..100).random() / 30f }
-
-                val yOffset by infiniteTransition.animateFloat(
-                    initialValue = -0.4f,
-                    targetValue = 1.4f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(duration, delayMillis = delay, easing = LinearEasing),
-                        repeatMode = RepeatMode.Restart
-                    ),
-                    label = "penis_y_$i"
-                )
-
-                val rot by infiniteTransition.animateFloat(
-                    initialValue = 0f,
-                    targetValue = 360f,
-                    animationSpec = infiniteRepeatable(
-                        animation = tween(duration * 2, easing = LinearEasing),
-                        repeatMode = RepeatMode.Restart
-                    ),
-                    label = "penis_rot_$i"
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            translationX = (startX * size.width) - (size.width / 2)
-                            translationY = (yOffset * size.height) - (size.height / 2)
-                            rotationZ = rot
-                            alpha = 0.7f
-                            scaleX = sizeMult * (1f + (uiAmp - 1f) * 0.9f)
-                            scaleY = sizeMult * (1f + (uiAmp - 1f) * 0.9f)
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.penis),
-                        contentDescription = null,
-                        tint = Color.Unspecified,
-                        modifier = Modifier.size(65.dp)
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -1131,10 +1048,9 @@ fun CardHeader(
     ) {
         Text(
             text = title,
-            modifier = Modifier.padding(7.dp),
             style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.primary,
-            fontWeight = FontWeight.Bold
+            color = MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.SemiBold
         )
         if (trailingContent != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1151,7 +1067,6 @@ fun SectionHeader(
     modifier: Modifier = Modifier
 ) {
     val bananaMode = LocalBananaMode.current
-    val penisMode = LocalPenisMode.current
     Row(
         modifier = modifier.padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1164,29 +1079,15 @@ fun SectionHeader(
                 tint = Color.Unspecified,
                 modifier = Modifier.size(28.dp)
             )
-        } else if (penisMode) {
-            Icon(
-                painter = painterResource(R.drawable.penis),
-                contentDescription = null,
-                tint = Color.Unspecified,
-                modifier = Modifier.size(28.dp)
-            )
         }
         Text(
             text = text,
             style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.primary
+            color = MaterialTheme.colorScheme.onBackground
         )
         if (bananaMode) {
             Icon(
                 painter = painterResource(R.drawable.banana),
-                contentDescription = null,
-                tint = Color.Unspecified,
-                modifier = Modifier.size(28.dp)
-            )
-        } else if (penisMode) {
-            Icon(
-                painter = painterResource(R.drawable.penis),
                 contentDescription = null,
                 tint = Color.Unspecified,
                 modifier = Modifier.size(28.dp)
@@ -1234,7 +1135,7 @@ fun GlyphixBackButton(
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), CircleShape)
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
             contentDescription = stringResource(R.string.back),
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(24.dp)
@@ -1254,7 +1155,6 @@ fun StartStopButton(
     val uiAmp             = LocalUIAmplitude.current
     val isGlass           = LocalIsGlassTheme.current
     val bananaMode        = LocalBananaMode.current
-    val penisMode         = LocalPenisMode.current
 
     val scale by animateFloatAsState(
         targetValue   = if (isPressed) 0.92f else 1.0f,
@@ -1364,18 +1264,11 @@ fun StartStopButton(
                                 tint = Color.Unspecified,
                                 modifier = Modifier.size(24.dp)
                             )
-                        } else if (penisMode) {
-                            Icon(
-                                painter = painterResource(R.drawable.penis),
-                                contentDescription = null,
-                                tint = Color.Unspecified,
-                                modifier = Modifier.size(24.dp)
-                            )
                         } else {
                             Icon(
-                                imageVector     = if (isRunning) Icons.Filled.Stop else Icons.Filled.PlayArrow,
+                                imageVector = if (isRunning) Icons.Rounded.Stop else Icons.Rounded.PlayArrow,
                                 contentDescription = null,
-                                modifier        = Modifier.size(24.dp)
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }
@@ -1401,7 +1294,6 @@ fun NativeBottomBar(
     val haptics = LocalHapticFeedback.current
     val isGlass = LocalIsGlassTheme.current
     val bananaMode = LocalBananaMode.current
-    val penisMode = LocalPenisMode.current
     val uiAmp = LocalUIAmplitude.current
 
     val visibleTabs = remember {
@@ -1504,23 +1396,16 @@ fun NativeBottomBar(
                                     tint = Color.Unspecified,
                                     modifier = iconModifier
                                 )
-                            } else if (penisMode && isSelected) {
-                                Icon(
-                                    painter = painterResource(R.drawable.penis),
-                                    contentDescription = null,
-                                    tint = Color.Unspecified,
-                                    modifier = iconModifier
-                                )
                             } else {
                                 when (tab) {
-                                    Tab.Audio -> Icon(FontAwesomeIcons.Solid.Music, null, iconModifier, tint = contentColor)
-                                    Tab.Leaderboard -> Icon(FontAwesomeIcons.Solid.Trophy, null, iconModifier, tint = contentColor)
+                                    Tab.Audio -> Icon(Icons.Rounded.MusicNote, null, iconModifier, tint = contentColor)
+                                    Tab.Leaderboard -> Icon(Icons.Rounded.EmojiEvents, null, iconModifier, tint = contentColor)
                                     Tab.Glyphs -> Icon(painterResource(R.drawable.ic_nav_glyphs), null, iconModifier, tint = contentColor)
-                                    Tab.Spotify -> Icon(Icons.Default.MusicNote, null, iconModifier, tint = contentColor)
-                                    Tab.Info -> Icon(androidx.compose.material.icons.Icons.Default.Info, null, iconModifier, tint = contentColor)
-                                    Tab.Haptics -> Icon(FontAwesomeIcons.Solid.MobileAlt, null, iconModifier, tint = contentColor)
-                                    Tab.Flashlight -> Icon(FontAwesomeIcons.Solid.Bolt, null, iconModifier, tint = contentColor)
-                                    Tab.Settings -> Icon(FontAwesomeIcons.Solid.Cog, null, iconModifier, tint = contentColor)
+                                    Tab.Spotify -> Icon(Icons.Rounded.MusicNote, null, iconModifier, tint = contentColor)
+                                    Tab.Info -> Icon(Icons.Rounded.Info, null, iconModifier, tint = contentColor)
+                                    Tab.Haptics -> Icon(Icons.Rounded.Smartphone, null, iconModifier, tint = contentColor)
+                                    Tab.Flashlight -> Icon(Icons.Rounded.Bolt, null, iconModifier, tint = contentColor)
+                                    Tab.Settings -> Icon(Icons.Rounded.Settings, null, iconModifier, tint = contentColor)
                                 }
                             }
                         }
@@ -1574,23 +1459,16 @@ fun NativeBottomBar(
                                 tint = Color.Unspecified,
                                 modifier = iconModifier
                             )
-                        } else if (penisMode && isSelected) {
-                            Icon(
-                                painter = painterResource(R.drawable.penis),
-                                contentDescription = null,
-                                tint = Color.Unspecified,
-                                modifier = iconModifier
-                            )
                         } else {
                             when (tab) {
-                                Tab.Audio -> Icon(FontAwesomeIcons.Solid.Music, null, iconModifier)
-                                Tab.Leaderboard -> Icon(FontAwesomeIcons.Solid.Trophy, null, iconModifier)
+                                Tab.Audio -> Icon(Icons.Rounded.MusicNote, null, iconModifier)
+                                Tab.Leaderboard -> Icon(Icons.Rounded.EmojiEvents, null, iconModifier)
                                 Tab.Glyphs -> Icon(painterResource(R.drawable.ic_nav_glyphs), null, iconModifier)
-                                Tab.Spotify -> Icon(Icons.Default.MusicNote, null, iconModifier)
-                                Tab.Info -> Icon(Icons.Default.Info, null, iconModifier)
-                                Tab.Haptics -> Icon(FontAwesomeIcons.Solid.MobileAlt, null, iconModifier)
-                                Tab.Flashlight -> Icon(FontAwesomeIcons.Solid.Bolt, null, iconModifier)
-                                Tab.Settings -> Icon(FontAwesomeIcons.Solid.Cog, null, iconModifier)
+                                Tab.Spotify -> Icon(Icons.Rounded.MusicNote, null, iconModifier)
+                                Tab.Info -> Icon(Icons.Rounded.Info, null, iconModifier)
+                                Tab.Haptics -> Icon(Icons.Rounded.Smartphone, null, iconModifier)
+                                Tab.Flashlight -> Icon(Icons.Rounded.Bolt, null, iconModifier)
+                                Tab.Settings -> Icon(Icons.Rounded.Settings, null, iconModifier)
                             }
                         }
                     },
@@ -1784,18 +1662,9 @@ fun <T> ExpressiveSplitButton(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             val bananaMode = LocalBananaMode.current
-                            val penisMode = LocalPenisMode.current
                             if (bananaMode && isSelected) {
                                 Icon(
                                     painter = painterResource(R.drawable.banana),
-                                    contentDescription = null,
-                                    tint = Color.Unspecified,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Spacer(Modifier.width(8.dp))
-                            } else if (penisMode && isSelected) {
-                                Icon(
-                                    painter = painterResource(R.drawable.penis),
                                     contentDescription = null,
                                     tint = Color.Unspecified,
                                     modifier = Modifier.size(20.dp)
@@ -1835,7 +1704,6 @@ fun ExpressiveSlider(
 
     val wasActive = remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val penisMode = LocalPenisMode.current
 
     // Trigger haptic on Press/Release (skip initial state)
     LaunchedEffect(isActive) {
@@ -1846,15 +1714,6 @@ fun ExpressiveSlider(
             // Trigger on release (transition from true to false)
             haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
 
-            if (penisMode) {
-                val normalized = ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start)).coerceIn(0f, 1f)
-                val joke = when {
-                    normalized < 0.3f -> listOf("It's not about the size, it's how you use it.", "A grower, not a shower.", "Small but mighty.", "Personal-sized for convenience.").random()
-                    normalized < 0.7f -> listOf("Perfectly average.", "Respectably mid-sized.", "The standard model.", "Symmetry is key.").random()
-                    else -> listOf("You must have a very fast car.", "Compensating for something?", "Is that a visualizer in your pocket?", "Absolute unit detected.", "Taking up a lot of bandwidth.").random()
-                }
-                Toast.makeText(context, joke, Toast.LENGTH_SHORT).show()
-            }
         }
         wasActive.value = isActive
     }
@@ -1898,7 +1757,6 @@ fun ExpressiveSlider(
             },
         thumb = {
             val bananaMode = LocalBananaMode.current
-            val penisMode = LocalPenisMode.current
             if (bananaMode) {
                 Icon(
                     painter = painterResource(R.drawable.banana),
@@ -1906,18 +1764,8 @@ fun ExpressiveSlider(
                     tint = Color.Unspecified,
                     modifier = Modifier.size(28.dp)
                 )
-            } else if (penisMode) {
-                Icon(
-                    painter = painterResource(R.drawable.penis_tip),
-                    contentDescription = null,
-                    tint = Color.Unspecified,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .rotate(90f)
-                )
             } else {
                 // THUMB: Gets THINNER as animationFactor increases
-                // Width: 4dp -> 2dp | Height: 44dp -> 48dp
                 val thumbWidth = 4.dp / animationFactor
 
                 Box(
@@ -1925,47 +1773,18 @@ fun ExpressiveSlider(
                         .size(width = thumbWidth, height = 44.dp * (animationFactor * 0.8f).coerceAtLeast(1f))
                         .background(
                             color = MaterialTheme.colorScheme.primary,
-                            shape = RoundedCornerShape(2.dp) // Keeps same corner radius
+                            shape = RoundedCornerShape(2.dp)
                         )
                 )
             }
         },
         track = { sliderState ->
-            val penisMode = LocalPenisMode.current
-            val shaftColor = if (penisMode) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+            val shaftColor = MaterialTheme.colorScheme.primary
             // TRACK: Gets THICKER
             // Radius: We want it to look like a pill when thin, but less rounded when thick
             val trackHeight = 16.dp
 
             Box(contentAlignment = Alignment.CenterStart) {
-                if (penisMode) {
-                    val baseBallSize = trackHeight * 1.6f
-                    Box(
-                        modifier = Modifier
-                            .graphicsLayer {
-                                val s = animationFactor * uiAmp
-                                scaleX = s
-                                scaleY = s
-                                translationX = -baseBallSize.toPx() * 0.8f * s
-                            }
-                            .height(baseBallSize * 1.8f)
-                            .width(baseBallSize),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .offset(y = -(baseBallSize * 0.35f))
-                                .size(baseBallSize)
-                                .background(shaftColor, CircleShape)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .offset(y = baseBallSize * 0.35f)
-                                .size(baseBallSize)
-                                .background(shaftColor, CircleShape)
-                        )
-                    }
-                }
 
                 SliderDefaults.Track(
                     sliderState = sliderState,
@@ -2006,7 +1825,6 @@ fun ExpressiveRangeSlider(
     val isAnyActive = startActive || startDragged || endActive || endDragged
     val wasActive = remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val penisMode = LocalPenisMode.current
 
     // Trigger haptic on Press/Release (skip initial state)
     LaunchedEffect(isAnyActive) {
@@ -2017,16 +1835,6 @@ fun ExpressiveRangeSlider(
             // Trigger on release (transition from true to false)
             haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
 
-            if (penisMode) {
-                // Use the upper end of the range for the joke
-                val normalized = ((value.endInclusive - valueRange.start) / (valueRange.endInclusive - valueRange.start)).coerceIn(0f, 1f)
-                val joke = when {
-                    normalized < 0.3f -> listOf("Small but mighty.", "Personal-sized for convenience.", "Efficiency at its finest.", "A grower, not a shower.").random()
-                    normalized < 0.7f -> listOf("Perfectly average.", "Respectably mid-sized.", "The standard model.", "Excellent proportions.").random()
-                    else -> listOf("You must have a very fast car.", "Taking up a lot of bandwidth.", "Absolute unit detected.", "Is that a visualizer in your pocket?", "Compensating for something?").random()
-                }
-                Toast.makeText(context, joke, Toast.LENGTH_SHORT).show()
-            }
         }
         wasActive.value = isAnyActive
     }
@@ -2069,38 +1877,9 @@ fun ExpressiveRangeSlider(
         startThumb = { ExpressiveThumb(factor = startThumbFactor) },
         endThumb = { ExpressiveThumb(factor = endThumbFactor) },
         track = { rangeSliderState ->
-            val penisMode = LocalPenisMode.current
-            val shaftColor = if (penisMode) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+            val shaftColor = MaterialTheme.colorScheme.primary
             val trackHeight = 12.dp
             Box(contentAlignment = Alignment.CenterStart) {
-                if (penisMode) {
-                    val baseBallSize = trackHeight * 1.6f
-                    Box(
-                        modifier = Modifier
-                            .graphicsLayer {
-                                val s = animationFactor * uiAmp
-                                scaleX = s
-                                scaleY = s
-                                translationX = -baseBallSize.toPx() * 0.8f * s
-                            }
-                            .height(baseBallSize * 1.8f)
-                            .width(baseBallSize),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .offset(y = -(baseBallSize * 0.35f))
-                                .size(baseBallSize)
-                                .background(shaftColor, CircleShape)
-                        )
-                        Box(
-                            modifier = Modifier
-                                .offset(y = baseBallSize * 0.35f)
-                                .size(baseBallSize)
-                                .background(shaftColor, CircleShape)
-                        )
-                    }
-                }
                 SliderDefaults.Track(
                     rangeSliderState = rangeSliderState,
                     modifier = Modifier
@@ -2123,22 +1902,12 @@ fun ExpressiveRangeSlider(
 @Composable
 private fun ExpressiveThumb(factor: Float) {
     val bananaMode = LocalBananaMode.current
-    val penisMode = LocalPenisMode.current
     if (bananaMode) {
         Icon(
             painter = painterResource(R.drawable.banana),
             contentDescription = null,
             tint = Color.Unspecified,
             modifier = Modifier.size(28.dp)
-        )
-    } else if (penisMode) {
-        Icon(
-            painter = painterResource(R.drawable.penis_tip),
-            contentDescription = null,
-            tint = Color.Unspecified,
-            modifier = Modifier
-                .size(32.dp)
-                .rotate(90f)
         )
     } else {
         // The thumb gets thinner and taller when grabbed
@@ -2165,7 +1934,7 @@ internal fun AnimatedToggleCard(
     modifier: Modifier = Modifier,
     titleStyle: TextStyle? = null,
     titleColor: Color? = null,
-    shape: Shape = RoundedCornerShape(24.dp),
+    shape: Shape = RoundedCornerShape(16.dp),
     colors: CardColors? = null,
     contentPadding: Dp = 12.dp,
     disabledTopSpacerFraction: Float = 0.3f,
@@ -2189,7 +1958,7 @@ internal fun AnimatedToggleCard(
 
     val containerColor by animateColorAsState(
         targetValue = if (checked) {
-            Color.White
+            MaterialTheme.colorScheme.surfaceContainerHigh
         } else {
             MaterialTheme.colorScheme.surface
         },
@@ -2199,7 +1968,7 @@ internal fun AnimatedToggleCard(
 
     val borderColor by animateColorAsState(
         targetValue = if (checked) {
-            Color.White
+            MaterialTheme.colorScheme.primary
         } else {
             Color.Transparent
         },
@@ -2207,7 +1976,7 @@ internal fun AnimatedToggleCard(
         label = "card_border_color"
     )
 
-    val resolvedTitleColor = titleColor ?: if (checked) Color.Black else MaterialTheme.colorScheme.onBackground
+    val resolvedTitleColor = titleColor ?: MaterialTheme.colorScheme.onSurface
     val resolvedColors = colors ?: CardDefaults.cardColors(containerColor = containerColor)
 
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
@@ -2279,7 +2048,7 @@ private fun AnimatedToggleCardLayout(
                 onCheckedChange = onCheckedChange,
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = Color.White,
-                    checkedTrackColor = Color.Black,
+                    checkedTrackColor = MaterialTheme.colorScheme.primary,
                     uncheckedThumbColor = MaterialTheme.colorScheme.outline,
                     uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
                 )

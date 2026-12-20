@@ -225,9 +225,7 @@ fun GlyphPreviewContent(
     Box(
         modifier = modifier
             .padding(horizontal = 4.dp)
-            .clip(RoundedCornerShape(40.dp))
-            .background(Color(0xFF0A0A0A))
-            .padding(24.dp),
+            .padding(8.dp),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {

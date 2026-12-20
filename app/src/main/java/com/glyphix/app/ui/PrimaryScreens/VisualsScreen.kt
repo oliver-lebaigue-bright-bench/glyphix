@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import compose.icons.FontAwesomeIcons
-import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,6 +26,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.glyphix.app.R
 import com.glyphix.app.ui.*
 import androidx.compose.ui.res.stringResource
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 
 @Composable
 fun VisualsScreen(
@@ -106,7 +105,7 @@ fun VisualsScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Icon(
-                            FontAwesomeIcons.Solid.Play,
+                            Icons.Rounded.PlayArrow,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
@@ -136,7 +135,7 @@ fun VisualsScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
-                            FontAwesomeIcons.Solid.LayerGroup,
+                            Icons.Rounded.Layers,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
@@ -383,7 +382,7 @@ fun VisualsScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
-                            FontAwesomeIcons.Solid.BorderAll,
+                            Icons.Rounded.BorderAll,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
@@ -601,7 +600,7 @@ fun VisualsScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
-                            FontAwesomeIcons.Solid.Bullseye,
+                            Icons.Rounded.TrackChanges,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)

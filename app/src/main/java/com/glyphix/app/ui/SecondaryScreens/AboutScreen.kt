@@ -51,21 +51,13 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import compose.icons.FontAwesomeIcons
-import compose.icons.fontawesomeicons.Brands
-import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.brands.Github
-import compose.icons.fontawesomeicons.solid.ArrowLeft
-import compose.icons.fontawesomeicons.solid.Bullhorn
-import compose.icons.fontawesomeicons.solid.ChartBar
-import compose.icons.fontawesomeicons.solid.ChevronRight
-import compose.icons.fontawesomeicons.solid.Gavel
-import compose.icons.fontawesomeicons.solid.SyncAlt
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.glyphix.app.BuildConfig
 import com.glyphix.app.R
 import com.glyphix.app.ui.*
 import java.util.concurrent.TimeUnit
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 
 @Composable
 internal fun AboutScreen(
@@ -181,7 +173,7 @@ internal fun AboutScreen(
 
             // App News Action
             InfoRow(
-                icon = FontAwesomeIcons.Solid.Bullhorn,
+                icon = Icons.Rounded.Campaign,
                 title = stringResource(R.string.app_news),
                 subtitle = "Latest updates and announcements",
                 onClick = { viewModel.showAnnouncementHistory() }
@@ -189,7 +181,7 @@ internal fun AboutScreen(
 
             // GitHub Action
             InfoRow(
-                icon = FontAwesomeIcons.Brands.Github,
+                icon = Icons.Rounded.Code,
                 title = "GitHub Repository",
                 subtitle = "View source and contributions",
                 onClick = { uriHandler.openUri("https://github.com/oliver-lebaigue-bright-bench/glyph-syncronator") }
@@ -197,7 +189,7 @@ internal fun AboutScreen(
 
             // License Action
             InfoRow(
-                icon = FontAwesomeIcons.Solid.Gavel,
+                icon = Icons.Rounded.Gavel,
                 title = stringResource(R.string.license_agreement),
                 subtitle = stringResource(R.string.read_license),
                 onClick = { viewModel.showLicense() }
@@ -205,7 +197,7 @@ internal fun AboutScreen(
 
             // Analytics Disclaimer
             InfoRow(
-                icon = FontAwesomeIcons.Solid.ChartBar,
+                icon = Icons.Rounded.BarChart,
                 title = stringResource(R.string.analytics_disclaimer_title),
                 subtitle = stringResource(R.string.analytics_disclaimer_text)
             )
@@ -221,7 +213,7 @@ internal fun AboutScreen(
             }
 
             InfoRow(
-                icon = FontAwesomeIcons.Solid.SyncAlt,
+                icon = Icons.Rounded.SyncAlt,
                 title = "Software Update",
                 subtitle = statusText,
                 onClick = {
@@ -264,7 +256,7 @@ internal fun AboutScreen(
                         }
                     } else {
                         Icon(
-                            FontAwesomeIcons.Solid.ChevronRight,
+                            Icons.Rounded.ChevronRight,
                             null,
                             modifier = Modifier.size(20.dp),
                             tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
@@ -275,67 +267,47 @@ internal fun AboutScreen(
         }
 
         SectionHeader(text = stringResource(R.string.credits))
-            Column(
-                modifier = Modifier
-                    .fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                credits.forEachIndexed { index, credit ->
-                    val isFirst = index == 0
-                    val isLast = index == credits.size - 1
-                    val topRounding =
-                        if (isFirst) MaterialTheme.shapes.large.topStart else CornerSize(6.dp)
-                    val bottomRounding =
-                        if (isLast) MaterialTheme.shapes.large.bottomStart else CornerSize(6.dp)
-
-                    ExpressiveCard(
-                        shape = RoundedCornerShape(
-                            topStart = topRounding,
-                            topEnd = topRounding,
-                            bottomStart = bottomRounding,
-                            bottomEnd = bottomRounding
-                        ),
-                        modifier = Modifier.let { m ->
+            SegmentedConnectList(items = credits) { credit, _ ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
                             if (credit.githubUsername != null) {
-                                m.clickable { uriHandler.openUri("https://github.com/${credit.githubUsername}") }
-                            } else m
+                                Modifier.clickable { uriHandler.openUri("https://github.com/${credit.githubUsername}") }
+                            } else Modifier
+                        )
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            credit.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (credit.role.isNotBlank()) {
+                            Text(
+                                credit.role,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                            )
                         }
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    credit.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                if (credit.role.isNotBlank()) {
-                                    Text(
-                                        credit.role,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                                    )
-                                }
-                                if (credit.githubUsername != null) {
-                                    Text(
-                                        "@${credit.githubUsername}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
-                            if (credit.githubUsername != null) {
-                                Icon(
-                                    FontAwesomeIcons.Solid.ChevronRight,
-                                    null,
-                                    modifier = Modifier.size(20.dp),
-                                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
-                                )
-                            }
+                        if (credit.githubUsername != null) {
+                            Text(
+                                "@${credit.githubUsername}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
+                    }
+                    if (credit.githubUsername != null) {
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            null,
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
+                        )
                     }
                 }
             }
@@ -386,7 +358,7 @@ private fun InfoRow(
         if (trailingContent != null) {
             trailingContent()
         } else if (onClick != null) {
-            Icon(FontAwesomeIcons.Solid.ChevronRight, null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f))
+            Icon(Icons.Rounded.ChevronRight, null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f))
         }
     }
 }

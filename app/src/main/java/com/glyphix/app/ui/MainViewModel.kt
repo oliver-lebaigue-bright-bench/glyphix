@@ -296,6 +296,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun showProfile() { _isShowingProfile.value = true }
     fun hideProfile() { _isShowingProfile.value = false }
 
+    private val _isShowingAbout = MutableStateFlow(false)
+    val isShowingAbout = _isShowingAbout.asStateFlow()
+    fun showAbout() { _isShowingAbout.value = true }
+    fun hideAbout() { _isShowingAbout.value = false }
+
     private val _isShowingStats = MutableStateFlow(false)
     val isShowingStats = _isShowingStats.asStateFlow()
     fun showStats() { _isShowingStats.value = true }
@@ -376,19 +381,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val hideNoveltyMode = _hideNoveltyMode.asStateFlow()
     fun setHideNoveltyMode(hidden: Boolean) {
         _hideNoveltyMode.value = hidden
-        if (hidden) setPenisModeEnabled(false)
         ctx.getSharedPreferences("viz_prefs", Context.MODE_PRIVATE)
             .edit { putBoolean("hide_novelty_mode", hidden) }
-    }
-
-    private val _penisModeEnabled = MutableStateFlow(false)
-    val penisModeEnabled = _penisModeEnabled.asStateFlow()
-    fun setPenisModeEnabled(enabled: Boolean) {
-        _penisModeEnabled.value = enabled
-        viewModelScope.launch(Dispatchers.IO) {
-            ctx.getSharedPreferences("viz_prefs", Context.MODE_PRIVATE)
-                .edit { putBoolean("penis_mode_enabled", enabled) }
-        }
     }
 
     private val _overlayWidth = MutableStateFlow(120)
@@ -1705,7 +1699,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _aodEnabled.value = prefs.getBoolean("aod_enabled", false)
         _bananaModeEnabled.value = prefs.getBoolean("banana_mode_enabled", false)
         _hideNoveltyMode.value = prefs.getBoolean("hide_novelty_mode", false)
-        _penisModeEnabled.value = !_hideNoveltyMode.value && prefs.getBoolean("penis_mode_enabled", false)
 
         _totalVisualizedTime.value = prefs.getLong("total_visualized_time", 0L)
         _totalIdleTime.value = prefs.getLong("total_idle_time", 0L)
@@ -1917,6 +1910,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_isShowingCommunity.value) { hideCommunity(); return true }
         if (_isShowingProfileSetup.value) { hideProfileSetup(); return true }
         if (_isShowingStats.value) { hideStats(); return true }
+        if (_isShowingAbout.value) { hideAbout(); return true }
         if (_isShowingLicense.value) { hideLicense(); return true }
         if (_isShowingEditor.value) { hideEditor(); return true }
 

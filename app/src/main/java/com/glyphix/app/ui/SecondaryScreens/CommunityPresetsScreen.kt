@@ -6,21 +6,21 @@ import com.glyphix.app.model.CommunityPreset
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.glyphix.app.ui.*
-import compose.icons.FontAwesomeIcons
-import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
 import java.util.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,7 +43,7 @@ fun CommunityPresetsScreen(
                 },
                 actions = {
                     IconButton(onClick = onShowLeaderboard) {
-                        Icon(FontAwesomeIcons.Solid.Trophy, contentDescription = "Leaderboard", tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Rounded.EmojiEvents, contentDescription = "Leaderboard", tint = MaterialTheme.colorScheme.primary)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Black)
@@ -74,14 +74,15 @@ fun CommunityPresetsScreen(
                 LazyColumn(
                     modifier = Modifier.padding(padding).fillMaxSize(),
                     contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    items(presets) { preset ->
+                    itemsIndexed(presets) { index, preset ->
                         PresetCard(
-                            preset = preset, 
+                            preset = preset,
                             onDownload = onDownload,
                             onDelete = onDelete,
-                            isOwner = currentUserId != null && preset.authorId == currentUserId
+                            isOwner = currentUserId != null && preset.authorId == currentUserId,
+                            shape = segmentedShape(index, presets.size)
                         )
                     }
                 }
@@ -92,14 +93,15 @@ fun CommunityPresetsScreen(
 
 @Composable
 fun PresetCard(
-    preset: CommunityPreset, 
+    preset: CommunityPreset,
     onDownload: (CommunityPreset) -> Unit,
     onDelete: (CommunityPreset) -> Unit,
-    isOwner: Boolean
+    isOwner: Boolean,
+    shape: Shape = RoundedCornerShape(24.dp)
 ) {
     Card(
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF1A1A1A)),
+        shape = shape,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -107,13 +109,13 @@ fun PresetCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text(preset.name, fontSize = 18.sp, color = Color.White, style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.preset_by_author, preset.author, preset.phoneModel), fontSize = 14.sp, color = Color.Gray)
-                
+                Text(preset.name, fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.preset_by_author, preset.author, preset.phoneModel), fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
                 val date = remember(preset.timestamp) {
                     SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(preset.timestamp))
                 }
-                Text(stringResource(R.string.downloads_count, date, preset.downloads), fontSize = 12.sp, color = Color.DarkGray)
+                Text(stringResource(R.string.downloads_count, date, preset.downloads), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
             }
             
             if (isOwner) {
@@ -144,7 +146,7 @@ fun PresetCard(
                     onClick = { showConfirm = true },
                     modifier = Modifier.padding(end = 8.dp)
                 ) {
-                    Icon(FontAwesomeIcons.Solid.Trash, contentDescription = "Delete", tint = Color.Gray)
+                    Icon(Icons.Rounded.Delete, contentDescription = "Delete", tint = Color.Gray)
                 }
             }
 
@@ -155,7 +157,7 @@ fun PresetCard(
                     contentColor = Color.Black
                 )
             ) {
-                Icon(FontAwesomeIcons.Solid.Download, contentDescription = stringResource(R.string.download))
+                Icon(Icons.Rounded.Download, contentDescription = stringResource(R.string.download))
             }
         }
     }

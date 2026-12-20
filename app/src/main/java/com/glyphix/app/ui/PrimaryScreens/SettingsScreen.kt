@@ -20,10 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Login
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,6 +39,8 @@ import com.glyphix.app.BuildConfig
 import com.glyphix.app.R
 import com.glyphix.app.model.DeviceProfile
 import com.glyphix.app.ui.*
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.*
 
 /**
  * Settings Screen replicating `Assets/settings.png` while maintaining
@@ -74,7 +72,6 @@ internal fun SettingsScreen(
     val selectedFont by viewModel.selectedFont.collectAsStateWithLifecycle()
     val m3eEnabled by viewModel.m3eEnabled.collectAsStateWithLifecycle()
     val bananaMode by viewModel.bananaModeEnabled.collectAsStateWithLifecycle()
-    val penisMode by viewModel.penisModeEnabled.collectAsStateWithLifecycle()
     val hideNoveltyMode by viewModel.hideNoveltyMode.collectAsStateWithLifecycle()
     val spectrumGain by viewModel.spectrumGain.collectAsStateWithLifecycle()
     val developerModeEnabled by viewModel.developerModeEnabled.collectAsStateWithLifecycle()
@@ -150,14 +147,14 @@ internal fun SettingsScreen(
                     ) + fadeOut()
                 ) {
                     val themes = listOf(
-                        "Default" to Icons.Outlined.Palette,
-                        "Nothing" to Icons.Outlined.DarkMode,
-                        "Nothing Red" to Icons.Outlined.LocalFireDepartment,
-                        "Glass" to Icons.Outlined.AutoAwesome,
-                        "Music" to Icons.Outlined.MusicNote,
-                        "Material You" to Icons.Outlined.ColorLens,
-                        "Monster Classic" to Icons.Outlined.FlashOn,
-                        "Monster Ultra White" to Icons.Outlined.LightMode
+                        "Default" to Icons.Rounded.Palette,
+                        "Nothing" to Icons.Rounded.DarkMode,
+                        "Nothing Red" to Icons.Rounded.LocalFireDepartment,
+                        "Glass" to Icons.Rounded.AutoAwesome,
+                        "Music" to Icons.Rounded.MusicNote,
+                        "Material You" to Icons.Rounded.ColorLens,
+                        "Monster Classic" to Icons.Rounded.FlashOn,
+                        "Monster Ultra White" to Icons.Rounded.LightMode
                     )
 
                     FlowRow(
@@ -228,10 +225,10 @@ internal fun SettingsScreen(
                     ) + fadeOut()
                 ) {
                     val fonts = listOf(
-                        "Rondana" to Icons.Outlined.FontDownload,
-                        "NDot" to Icons.Outlined.TextFields,
-                        "NType" to Icons.Outlined.Title,
-                        "Default" to Icons.Outlined.FontDownload
+                        "Rondana" to Icons.Rounded.FontDownload,
+                        "NDot" to Icons.Rounded.TextFields,
+                        "NType" to Icons.Rounded.Title,
+                        "Default" to Icons.Rounded.FontDownload
                     )
 
                     FlowRow(
@@ -432,10 +429,10 @@ internal fun SettingsScreen(
                     ) + fadeOut()
                 ) {
                     val patterns = listOf(
-                        "pulse" to Icons.Outlined.GraphicEq,
-                        "wave" to Icons.Outlined.Waves,
-                        "circular" to Icons.Outlined.RotateRight,
-                        "sweep" to Icons.Outlined.BlurOn
+                        "pulse" to Icons.Rounded.GraphicEq,
+                        "wave" to Icons.Rounded.Waves,
+                        "circular" to Icons.Rounded.RotateRight,
+                        "sweep" to Icons.Rounded.BlurOn
                     )
 
                     FlowRow(
@@ -506,30 +503,6 @@ internal fun SettingsScreen(
                         onCheckedChange = { viewModel.setHideNoveltyMode(it) }
                     )
                 }
-                if (!hideNoveltyMode) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "🍆 Penis Mode",
-                        style = MaterialTheme.typography.bodyLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 16.sp
-                        ),
-                        color = mockupTextColor()
-                    )
-                    MockupPillToggle(
-                        checked = penisMode,
-                        onCheckedChange = { viewModel.setPenisModeEnabled(it) }
-                    )
-                }
-
-                Spacer(Modifier.height(14.dp))
-
-                }
-
                 val aodEnabled by viewModel.aodEnabled.collectAsStateWithLifecycle()
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -591,6 +564,30 @@ internal fun SettingsScreen(
 
                 Spacer(Modifier.height(12.dp))
 
+                // App info & credits
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { viewModel.showAbout() }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = null,
+                        tint = mockupAccentColor(),
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = "App info & credits",
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = mockupTextColor()
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
+
                 // Discord Link
                 Row(
                     modifier = Modifier
@@ -607,7 +604,7 @@ internal fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.ChatBubbleOutline,
+                            imageVector = Icons.Rounded.ChatBubbleOutline,
                             contentDescription = null,
                             tint = mockupAccentColor(),
                             modifier = Modifier.size(20.dp)
@@ -619,7 +616,7 @@ internal fun SettingsScreen(
                         )
                     }
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                         contentDescription = null,
                         tint = mockupSubtextColor(),
                         modifier = Modifier.size(18.dp)
@@ -708,7 +705,7 @@ internal fun SettingsScreen(
                         devices.forEach { (name, id) ->
                             OptionTile(
                                 label = name,
-                                icon = Icons.Outlined.Smartphone,
+                                icon = Icons.Rounded.Smartphone,
                                 isSelected = spoofedDevice == id,
                                 onClick = { viewModel.setSpoofedDevice(id) }
                             )

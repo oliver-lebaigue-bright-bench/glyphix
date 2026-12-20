@@ -82,6 +82,8 @@ dependencies {
 
     // 2. Compose BOM - Manages versions for all compose libs below
     implementation platform('androidx.compose:compose-bom:2026.09.00')
+    // M3 1.5 alpha line: needed for the expressive floating toolbar used in the bottom bar.
+    implementation 'androidx.compose.material3:material3:1.5.0-alpha23'
 
     // Firebase
     implementation platform('com.google.firebase:firebase-bom:34.15.0')

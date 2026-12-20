@@ -63,7 +63,6 @@ fun GlyphixTheme(
     fontName: String = "Rondana",
     m3eEnabled: Boolean = true,
     bananaMode: Boolean = false,
-    penisMode: Boolean = false,
     musicPrimaryColor: Color? = null,
     content: @Composable () -> Unit
 ) {
@@ -71,7 +70,7 @@ fun GlyphixTheme(
     val context = LocalContext.current
     val isDark = isSystemInDarkTheme()
 
-    val targetColorScheme = remember(themeName, isDark, musicPrimaryColor, bananaMode, penisMode) {
+    val targetColorScheme = remember(themeName, isDark, musicPrimaryColor, bananaMode) {
         if (bananaMode) {
             androidx.compose.material3.darkColorScheme(
                 background = Color.Black,
@@ -87,26 +86,6 @@ fun GlyphixTheme(
                 surfaceVariant = Color(0xFF1A1A00),
                 onSurfaceVariant = Color(0xFFFFF600),
                 outline = Color(0xFF333300)
-            )
-        } else if (penisMode) {
-            androidx.compose.material3.darkColorScheme(
-                background = Color.Black,
-                surface = Color(0xFF0A0E14),
-                onSurface = Color.White,
-                primary = Color(0xFFFEACA4),
-                onPrimary = Color.Black,
-                primaryContainer = Color(0xFFFEACA4).copy(alpha = 0.15f),
-                onPrimaryContainer = Color(0xFFFEACA4),
-                secondary = Color(0xFFD68751),
-                onSecondary = Color.Black,
-                secondaryContainer = Color(0xFFD68751).copy(alpha = 0.15f),
-                onSecondaryContainer = Color(0xFFD68751),
-                error = Color(0xFFD71921),
-                onError = Color.White,
-                onBackground = Color.White,
-                surfaceVariant = Color(0xFF1E2B36),
-                onSurfaceVariant = Color(0xFFFEACA4),
-                outline = Color(0xFF2D4356)
             )
         } else {
             when (themeName) {
@@ -218,35 +197,43 @@ fun GlyphixTheme(
                 "Nothing" -> {
                     if (isDark) {
                         androidx.compose.material3.darkColorScheme(
-                            background = Color.Black,
-                            surface = Color(0xFF0D0D0E),
-                            primary = Color(0xFFD5FC2D),
-                            secondary = Color(0xFFD5FC2D),
-                            error = Color(0xFFFF5252),
-                            onBackground = Color.White,
-                            onSurface = Color.White,
-                            onPrimary = Color.Black,
-                            onSecondary = Color.Black,
+                            background = Color(0xFF0B0B0C),
+                            surface = Color(0xFF141416),
+                            primary = Color(0xFFF5F5F4),
+                            primaryContainer = Color(0xFF262628),
+                            onPrimaryContainer = Color(0xFFF5F5F4),
+                            secondary = Color(0xFFA7A7AB),
+                            secondaryContainer = Color(0xFF262628),
+                            onSecondaryContainer = Color(0xFFF5F5F4),
+                            error = Color(0xFFE5484D),
+                            onBackground = Color(0xFFF5F5F4),
+                            onSurface = Color(0xFFF5F5F4),
+                            onPrimary = Color(0xFF0B0B0C),
+                            onSecondary = Color(0xFF0B0B0C),
                             onError = Color.White,
-                            surfaceVariant = Color(0xFF16181D),
-                            onSurfaceVariant = Color(0xFF94A3B8),
-                            outline = Color(0xFF282C34)
+                            surfaceVariant = Color(0xFF1E1E20),
+                            onSurfaceVariant = Color(0xFFA7A7AB),
+                            outline = Color(0xFF45454D)
                         )
                     } else {
                         androidx.compose.material3.lightColorScheme(
-                            background = Color.White,
-                            surface = Color(0xFFF5F5F5),
-                            primary = Color(0xFFD5FC2D),
-                            secondary = Color(0xFF626262),
-                            error = Color(0xFFFF5252),
-                            onBackground = Color.Black,
-                            onSurface = Color.Black,
-                            onPrimary = Color.Black,
+                            background = Color(0xFFF7F7F5),
+                            surface = Color.White,
+                            primary = Color(0xFF111113),
+                            primaryContainer = Color(0xFFE8E8E6),
+                            onPrimaryContainer = Color(0xFF111113),
+                            secondary = Color(0xFF5A5A5E),
+                            secondaryContainer = Color(0xFFE8E8E6),
+                            onSecondaryContainer = Color(0xFF111113),
+                            error = Color(0xFFD92D20),
+                            onBackground = Color(0xFF111113),
+                            onSurface = Color(0xFF111113),
+                            onPrimary = Color.White,
                             onSecondary = Color.White,
                             onError = Color.White,
-                            surfaceVariant = Color(0xFFE0E0E0),
-                            onSurfaceVariant = Color(0xFF757575),
-                            outline = Color(0xFFBDBDBD)
+                            surfaceVariant = Color(0xFFE8E8E6),
+                            onSurfaceVariant = Color(0xFF5A5A5E),
+                            outline = Color(0xFFC9C9C4)
                         )
                     }
                 }
@@ -357,7 +344,6 @@ fun GlyphixTheme(
             }
         }
     }
-
     val colorScheme = targetColorScheme.copy(
         primary = animateColorAsState(targetColorScheme.primary, tween(500), label = "primary").value,
         onPrimary = animateColorAsState(targetColorScheme.onPrimary, tween(500), label = "onPrimary").value,
@@ -372,6 +358,13 @@ fun GlyphixTheme(
         surfaceVariant = animateColorAsState(targetColorScheme.surfaceVariant, tween(500), label = "surfaceVariant").value,
         onSurfaceVariant = animateColorAsState(targetColorScheme.onSurfaceVariant, tween(500), label = "onSurfaceVariant").value,
         outline = animateColorAsState(targetColorScheme.outline, tween(500), label = "outline").value,
+        // Neutral container ramp for every theme; unspecified roles otherwise
+        // leak the baseline purple-grey scheme into cards and sheets.
+        surfaceContainerLowest = if (isDark) Color(0xFF080809) else Color.White,
+        surfaceContainerLow = if (isDark) Color(0xFF101012) else Color(0xFFF2F2F0),
+        surfaceContainer = if (isDark) Color(0xFF17171A) else Color(0xFFECECE9),
+        surfaceContainerHigh = if (isDark) Color(0xFF1F1F23) else Color(0xFFE3E3DF),
+        surfaceContainerHighest = if (isDark) Color(0xFF28282D) else Color(0xFFD9D9D6),
     )
 
     val activeFontFamily = when (fontName) {
@@ -380,63 +373,33 @@ fun GlyphixTheme(
         else -> RondanaFontFamily
     }
 
+    // UI text uses the system sans at M3 sizes; the display font stays
+    // available via LocalAppFontFamily for the wordmark only.
     val typography = remember(activeFontFamily) {
         Typography(
-            displayLarge = TextStyle(
-                fontFamily = activeFontFamily,
-                fontSize = 45.sp,
-                lineHeight = 55.sp,
-                fontWeight = FontWeight.Bold
-            ),
-            headlineLarge = TextStyle(
-                fontFamily = activeFontFamily,
-                fontSize = 32.sp,
-                lineHeight = 40.sp,
-                fontWeight = FontWeight.Bold
-            ),
-            headlineMedium = TextStyle(
-                fontFamily = activeFontFamily,
-                fontSize = 28.sp,
-                lineHeight = 36.sp,
-                fontWeight = FontWeight.Bold
-            ),
-            headlineSmall = TextStyle(
-                fontFamily = activeFontFamily,
-                fontSize = 24.sp,
-                lineHeight = 32.sp,
-                fontWeight = FontWeight.Bold
-            ),
-            titleLarge = TextStyle(
-                fontFamily = activeFontFamily,
-                fontSize = 22.sp,
-                lineHeight = 28.sp,
-                fontWeight = FontWeight.Bold
-            ),
-            titleMedium = TextStyle(
-                fontFamily = activeFontFamily,
-                fontSize = 18.sp,
-                lineHeight = 24.sp,
-                fontWeight = FontWeight.SemiBold
-            ),
-            titleSmall = TextStyle(
-                fontFamily = activeFontFamily,
-                fontSize = 14.sp,
-                lineHeight = 20.sp,
-                fontWeight = FontWeight.Medium
-            ),
+            displayLarge = TextStyle(fontSize = 36.sp, lineHeight = 44.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).sp),
+            headlineLarge = TextStyle(fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.02).sp),
+            headlineMedium = TextStyle(fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold),
+            headlineSmall = TextStyle(fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
+            titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold),
+            titleMedium = TextStyle(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+            titleSmall = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
             bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal),
             bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal),
-            labelLarge = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
+            bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal),
+            labelLarge = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
             labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
+            labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
         )
     }
 
     val shapes = remember {
         Shapes(
-            extraLarge = RoundedCornerShape(32.dp),
-            large = RoundedCornerShape(28.dp),
-            medium = RoundedCornerShape(20.dp),
-            small = RoundedCornerShape(14.dp),
+            extraLarge = RoundedCornerShape(24.dp),
+            large = RoundedCornerShape(16.dp),
+            medium = RoundedCornerShape(12.dp),
+            small = RoundedCornerShape(8.dp),
+            extraSmall = RoundedCornerShape(4.dp),
         )
     }
 
@@ -472,10 +435,11 @@ fun GlyphixTheme(
         val isMonsterTheme = themeName.startsWith("Monster")
 
         CompositionLocalProvider(
+            // Root text color: never let default text fall back to black.
+            androidx.compose.material3.LocalContentColor provides colorScheme.onSurface,
             LocalAppSpacing provides appSpacing,
             LocalM3EEnabled provides m3eEnabled,
             LocalBananaMode provides bananaMode,
-            LocalPenisMode provides penisMode,
             LocalUIAmplitude provides uiAmplitude,
             LocalIsGlassTheme provides (themeName == "Glass"),
             LocalAppFontFamily provides activeFontFamily
@@ -485,7 +449,7 @@ fun GlyphixTheme(
                     .fillMaxSize()
                     .background(colorScheme.background)
             ) {
-                if (isMonsterTheme && !bananaMode && !penisMode) {
+                if (isMonsterTheme && !bananaMode) {
                     Image(
                         painter = painterResource(R.drawable.ic_monster_claw),
                         contentDescription = null,
@@ -628,7 +592,6 @@ class AppSpacing(
 val LocalAppSpacing = staticCompositionLocalOf { AppSpacing() }
 val LocalM3EEnabled = compositionLocalOf { true }
 val LocalBananaMode = compositionLocalOf { false }
-val LocalPenisMode = compositionLocalOf { false }
 val LocalUIAmplitude = compositionLocalOf { 1.0f }
 val LocalIsGlassTheme = compositionLocalOf { false }
 val LocalAppFontFamily = compositionLocalOf { RondanaFontFamily }

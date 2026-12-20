@@ -44,9 +44,6 @@ import com.glyphix.app.R
 import com.glyphix.app.model.HapticMode
 import com.glyphix.app.ui.*
 import androidx.compose.ui.res.stringResource
-import compose.icons.FontAwesomeIcons
-import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.ArrowLeft
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

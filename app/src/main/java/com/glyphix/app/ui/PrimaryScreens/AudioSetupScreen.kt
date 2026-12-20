@@ -25,6 +25,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -36,6 +38,7 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -58,8 +61,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -74,6 +77,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,17 +103,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import compose.icons.FontAwesomeIcons
-import compose.icons.fontawesomeicons.Brands
-import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.brands.Android
-import compose.icons.fontawesomeicons.solid.*
-import compose.icons.fontawesomeicons.solid.NetworkWired
 import androidx.core.content.ContextCompat
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.foundation.layout.PaddingValues
@@ -134,6 +128,8 @@ import java.util.Locale
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.time.Duration.Companion.milliseconds
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.automirrored.rounded.*
 
 @Composable
 fun AudioScreen(
@@ -162,7 +158,6 @@ fun AudioScreen(
     onRunLatencyWizard: () -> Unit = {},
     onResetLatencyWizard: () -> Unit = {},
     bananaMode: Boolean = false,
-    penisMode: Boolean = false,
     spotifyPlaybackState: SpotifyPlaybackState? = null,
     onSpotifyTogglePlay: () -> Unit = {},
     onSpotifyNext: () -> Unit = {},
@@ -242,6 +237,9 @@ fun AudioScreen(
     }
 
     var companionCardDismissed by remember { mutableStateOf(false) }
+    // Everything past the hero and preset list is secondary: one disclosure
+    // keeps the home screen clean instead of stacking every control.
+    var showAdvanced by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(captureSource) {
         if (captureSource == AudioCaptureService.CaptureSource.NETWORK) {
@@ -261,8 +259,56 @@ fun AudioScreen(
             .padding(horizontal = LocalAppSpacing.current.edge),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        // ── Glyph Preview: the phone model, at the very top ──
+        val previewHeight = when (selectedDevice) {
+            DeviceProfile.DEVICE_NP2 -> 600.dp
+            else -> 630.dp
+        }
+        AnimatedItem {
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                GlyphPreview(
+                    vizStateProvider = vizStateProvider,
+                    device = selectedDevice,
+                    modifier = Modifier
+                        .width(380.dp)
+                        .height(previewHeight)
+                )
+            }
+        }
+
+        // ── Status hero: what is selected, and the numbers that matter ──
+        val heroTrack = spotifyPlaybackState?.item
+        val sourceLabel = when (captureSource) {
+            AudioCaptureService.CaptureSource.SMART -> "Smart Source"
+            AudioCaptureService.CaptureSource.INTERNAL -> "Media Projection"
+            AudioCaptureService.CaptureSource.MIC -> "Microphone"
+            AudioCaptureService.CaptureSource.VIZUALIZER -> "Android Visualizer"
+            AudioCaptureService.CaptureSource.SPOTIFY -> "Spotify"
+            AudioCaptureService.CaptureSource.NETWORK -> "Desktop Companion"
+        }
+        AnimatedItem {
+            StatusHero(
+                caption = sourceLabel,
+                // Deliberately repeated: the selected preset is echoed here
+                // even though it is also highlighted in the grid below.
+                title = heroTrack?.displayName?.takeIf { it.isNotBlank() }
+                    ?: selectedPreset.ifBlank { "Glyphix" },
+                subtitle = heroTrack?.artistNames
+            )
+        }
+
+        AnimatedItem {
+            AdvancedSectionToggle(
+                expanded = showAdvanced,
+                onToggle = { showAdvanced = !showAdvanced }
+            )
+        }
+
         // Inbuilt Spotify Control Panel (Displayed when Spotify Player input is selected)
-        if (captureSource == AudioCaptureService.CaptureSource.SPOTIFY) {
+        if (showAdvanced && captureSource == AudioCaptureService.CaptureSource.SPOTIFY) {
             AnimatedItem {
                 GlyphixSpotifyControlPanel(
                     playbackState = spotifyPlaybackState,
@@ -277,13 +323,13 @@ fun AudioScreen(
             }
         }
 
-        // Desktop Companion Status Panel (Displayed when Desktop Companion input is selected or streaming to PC)
-        if (captureSource == AudioCaptureService.CaptureSource.SMART) {
+        // Capture source details, companion panel: secondary, shown in Advanced.
+        if (showAdvanced && captureSource == AudioCaptureService.CaptureSource.SMART) {
             AnimatedItem {
                 CaptureSourceCard(selectedSource = captureSource, onSourceSelected = onCaptureSourceChanged)
             }
         }
-        if (showCompanionCard) {
+        if (showAdvanced && showCompanionCard) {
             AnimatedItem {
                 DesktopCompanionStatusCard(
                     captureSource = captureSource,
@@ -302,57 +348,13 @@ fun AudioScreen(
             }
         }
 
-        if (!isRunning) {
-            AnimatedItem {
-                MockupCard {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(52.dp)
-                                .clip(CircleShape)
-                                .background(mockupAccentColor().copy(alpha = 0.15f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.GraphicEq,
-                                contentDescription = null,
-                                tint = mockupAccentColor(),
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "Audio Visualizer Ready",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 17.sp
-                                ),
-                                color = mockupTextColor()
-                            )
-                            Text(
-                                text = "Tap the Waveform button below to select capture source and start sync.",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                                color = mockupSubtextColor()
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-
-
         if (viewModel != null) {
             val isAutoPresetEnabled by viewModel.isAutoPresetEnabled.collectAsStateWithLifecycle()
             val autoPresetState by viewModel.autoPresetState.collectAsStateWithLifecycle()
             val fftState by viewModel.fftState.collectAsStateWithLifecycle()
 
-            // ── Card 1: Auto Preset Selector ──────────────────────────────
-            AnimatedItem {
+            // ── Card 1: Auto Preset Selector (secondary, Advanced only) ──
+            if (showAdvanced) AnimatedItem {
                 ExpressiveCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -368,7 +370,7 @@ fun AudioScreen(
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
-                                imageVector = FontAwesomeIcons.Solid.Magic,
+                                imageVector = Icons.Rounded.Tune,
                                 contentDescription = null,
                                 tint = if (isAutoPresetEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
@@ -390,7 +392,7 @@ fun AudioScreen(
                             checked = isAutoPresetEnabled,
                             onCheckedChange = { viewModel.setAutoPresetEnabled(it) },
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
+                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                                 checkedTrackColor = MaterialTheme.colorScheme.primary
                             )
                         )
@@ -467,7 +469,7 @@ fun AudioScreen(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Icon(
-                                            imageVector = FontAwesomeIcons.Solid.Music,
+                                            imageVector = Icons.Rounded.MusicNote,
                                             contentDescription = null,
                                             modifier = Modifier.size(16.dp),
                                             tint = MaterialTheme.colorScheme.primary
@@ -503,9 +505,9 @@ fun AudioScreen(
                 }
             }
 
-            // ── Card 2: Visualizer Presets (Shows Live Stream Graph in Manual Preset Mode) ──
+            // ── Card 2: Visualizer Presets (always on the home screen) ──
             AnimatedVisibility(
-                visible = !isAutoPresetEnabled,
+                visible = !isAutoPresetEnabled || !showAdvanced,
                 enter = expandVertically(
                     animationSpec = spring(
                         dampingRatio = Spring.DampingRatioLowBouncy,
@@ -520,9 +522,7 @@ fun AudioScreen(
                 ) + fadeOut()
             ) {
                 AnimatedItem {
-                    ExpressiveCard(
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         CardHeader(
                             title = stringResource(
                                 R.string.visualizer_presets
@@ -534,108 +534,50 @@ fun AudioScreen(
                             presets.sortedByDescending { favorites.contains(it.key) }
                         }
 
-                        // Live Stream Graph in Manual Preset Mode
-                        LiveStreamGraphCard(
-                            fftData = { fftState },
-                            isRunning = isRunning,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(bottom = 12.dp)
-                        )
+                        if (sortedPresets.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                sortedPresets.chunked(2).forEach { pair ->
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        pair.forEach { preset ->
+                                            val isCustom = preset.description.startsWith("Custom:")
+                                            PresetBlock(
+                                                preset = preset,
+                                                isSelected = preset.key == selectedPreset,
+                                                onSelect = { onPresetSelected(preset.key) },
+                                                onEdit = if (isCustom) ({ viewModel.showEditor(preset.key) }) else null,
+                                                onDelete = if (isCustom) ({ viewModel.deleteCustomPreset(preset.key) }) else null,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
 
-                        FlowRow(
-                            modifier = Modifier
-                                .fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            if (sortedPresets.isNotEmpty()) {
-                                ExpressiveSplitButton(
-                                    items = sortedPresets,
-                                    selectedItem = sortedPresets.firstOrNull { it.key == selectedPreset }
-                                        ?: sortedPresets.first(),
-                                    onItemSelection = { preset -> onPresetSelected(preset.key) },
-                                    labelProvider = { preset -> preset.key },
-                                    modifier = Modifier.fillMaxWidth(),
+                            FilledTonalButton(
+                                onClick = { viewModel.showEditor() },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp)
+                                    .height(48.dp),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("New preset", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(20.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(24.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
-
-                                val selectedInfo = presets.find { it.key == selectedPreset }
-
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Crossfade(
-                                        targetState = selectedInfo?.description,
-                                        label = "desc_fade",
-                                        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                                        modifier = Modifier.weight(1f)
-                                    ) { description ->
-                                        Text(
-                                            text = description ?: stringResource(R.string.glyph_no_config),
-                                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
-                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.9f),
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-                                    }
-
-                                    if (selectedInfo?.description?.startsWith("Custom:") == true) {
-                                        IconButton(
-                                            onClick = { viewModel.showEditor(selectedInfo.key) },
-                                            modifier = Modifier.padding(start = 4.dp)
-                                        ) {
-                                            Icon(
-                                                FontAwesomeIcons.Solid.Edit,
-                                                contentDescription = "Edit Custom Preset",
-                                                modifier = Modifier.size(16.dp),
-                                                tint = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                        IconButton(
-                                            onClick = { viewModel.deleteCustomPreset(selectedInfo.key) },
-                                            modifier = Modifier.padding(start = 4.dp)
-                                        ) {
-                                            Icon(
-                                                FontAwesomeIcons.Solid.Trash,
-                                                contentDescription = "Delete Local Preset",
-                                                modifier = Modifier.size(16.dp),
-                                                tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 4.dp),
-                                    horizontalArrangement = Arrangement.End
-                                ) {
-                                    FilledTonalButton(
-                                        onClick = { viewModel.showEditor() },
-                                        shape = RoundedCornerShape(12.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                                    ) {
-                                        Icon(FontAwesomeIcons.Solid.Plus, contentDescription = null, modifier = Modifier.size(12.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Custom Preset Maker", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                    }
-                                }
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(20.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(24.dp),
-                                        strokeWidth = 2.dp,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
                             }
                         }
                     }
@@ -643,29 +585,7 @@ fun AudioScreen(
             }
         }
 
-        // ── Glyph Preview ──
-        if (isRunning) {
-            val previewHeight = when (selectedDevice) {
-                DeviceProfile.DEVICE_NP2 -> 530.dp
-                else -> 560.dp
-            }
-            AnimatedItem {
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    GlyphPreview(
-                        vizStateProvider = vizStateProvider,
-                        device = selectedDevice,
-                        modifier = Modifier
-                            .width(380.dp)
-                            .height(previewHeight)
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(86.dp)) //no one will notice
+        Spacer(modifier = Modifier.height(140.dp)) // clearance for the floating bottom bar
     }
 }
 
@@ -682,31 +602,31 @@ fun CaptureSourceCard(
         CardHeader(title = "Audio Input Source")
         Spacer(modifier = Modifier.height(10.dp))
         val mainSources = listOf(
-            Triple(AudioCaptureService.CaptureSource.SMART, "Smart Source", FontAwesomeIcons.Solid.Magic),
+            Triple(AudioCaptureService.CaptureSource.SMART, "Smart Source", Icons.Rounded.Sensors),
             Triple(
                 AudioCaptureService.CaptureSource.INTERNAL,
                 stringResource(R.string.capture_media_projection),
-                FontAwesomeIcons.Solid.Tv
+                Icons.Rounded.Tv
             ),
             Triple(
                 AudioCaptureService.CaptureSource.MIC,
                 stringResource(R.string.capture_microphone),
-                FontAwesomeIcons.Solid.Microphone
+                Icons.Rounded.Mic
             ),
             Triple(
                 AudioCaptureService.CaptureSource.VIZUALIZER,
                 stringResource(R.string.capture_vizualizer),
-                FontAwesomeIcons.Brands.Android
+                Icons.Rounded.Android
             ),
             Triple(
                 AudioCaptureService.CaptureSource.SPOTIFY,
                 "Spotify Player",
-                Icons.Default.MusicNote
+                Icons.Rounded.MusicNote
             ),
             Triple(
                 AudioCaptureService.CaptureSource.NETWORK,
                 "Desktop Companion (UDP)",
-                FontAwesomeIcons.Solid.NetworkWired
+                Icons.Rounded.Lan
             )
         )
 
@@ -1096,7 +1016,7 @@ fun LatencyCard(
 }
 
 @Composable
-fun FFTSpectrumCard(fftData: () -> FloatArray, bananaMode: Boolean = false, penisMode: Boolean = false) {
+fun FFTSpectrumCard(fftData: () -> FloatArray, bananaMode: Boolean = false) {
     val haptics = LocalHapticFeedback.current
     var isExpanded by remember { mutableStateOf(false) }
     var touchX by remember { mutableStateOf<Float?>(null) }
@@ -1117,7 +1037,7 @@ fun FFTSpectrumCard(fftData: () -> FloatArray, bananaMode: Boolean = false, peni
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Icon(
-                    FontAwesomeIcons.Solid.Trophy,
+                    Icons.Rounded.EmojiEvents,
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
                     tint = MaterialTheme.colorScheme.primary
@@ -1129,7 +1049,7 @@ fun FFTSpectrumCard(fftData: () -> FloatArray, bananaMode: Boolean = false, peni
                 )
             }
             Icon(
-                imageVector = if (isExpanded) FontAwesomeIcons.Solid.ChevronUp else FontAwesomeIcons.Solid.ChevronDown,
+                imageVector = if (isExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
@@ -1248,16 +1168,6 @@ fun FFTSpectrumCard(fftData: () -> FloatArray, bananaMode: Boolean = false, peni
                     if (bananaMode) {
                         Icon(
                             painter = painterResource(R.drawable.banana),
-                            contentDescription = null,
-                            tint = Color.Unspecified,
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(16.dp)
-                                .size(48.dp)
-                        )
-                    } else if (penisMode) {
-                        Icon(
-                            painter = painterResource(R.drawable.penis),
                             contentDescription = null,
                             tint = Color.Unspecified,
                             modifier = Modifier
@@ -1426,7 +1336,7 @@ fun GlyphixSpotifyControlPanel(
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Default.MusicNote,
+                                imageVector = Icons.Rounded.MusicNote,
                                 contentDescription = null,
                                 tint = Color.White,
                                 modifier = Modifier.size(12.dp)
@@ -1462,7 +1372,7 @@ fun GlyphixSpotifyControlPanel(
                             color = mockupTextColor()
                         )
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
                             contentDescription = null,
                             tint = mockupSubtextColor(),
                             modifier = Modifier.size(12.dp)
@@ -1498,7 +1408,7 @@ fun GlyphixSpotifyControlPanel(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.MusicNote,
+                            imageVector = Icons.Rounded.MusicNote,
                             contentDescription = null,
                             tint = Color.White.copy(alpha = 0.6f),
                             modifier = Modifier.size(26.dp)
@@ -1579,7 +1489,7 @@ fun GlyphixSpotifyControlPanel(
                 val isShuffle = playbackState?.shuffle_state == true
                 IconButton(onClick = onToggleShuffle) {
                     Icon(
-                        imageVector = Icons.Default.Shuffle,
+                        imageVector = Icons.Rounded.Shuffle,
                         contentDescription = "Shuffle",
                         tint = if (isShuffle) Color(0xFF1DB954) else mockupSubtextColor(),
                         modifier = Modifier.size(22.dp)
@@ -1589,7 +1499,7 @@ fun GlyphixSpotifyControlPanel(
                 // Previous
                 IconButton(onClick = onPrevious) {
                     Icon(
-                        imageVector = Icons.Default.SkipPrevious,
+                        imageVector = Icons.Rounded.SkipPrevious,
                         contentDescription = "Previous",
                         tint = mockupTextColor(),
                         modifier = Modifier.size(30.dp)
@@ -1605,7 +1515,7 @@ fun GlyphixSpotifyControlPanel(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = if (isPlaying) "Pause" else "Play",
                             tint = Color.White,
                             modifier = Modifier.size(28.dp)
@@ -1616,7 +1526,7 @@ fun GlyphixSpotifyControlPanel(
                 // Next
                 IconButton(onClick = onNext) {
                     Icon(
-                        imageVector = Icons.Default.SkipNext,
+                        imageVector = Icons.Rounded.SkipNext,
                         contentDescription = "Next",
                         tint = mockupTextColor(),
                         modifier = Modifier.size(30.dp)
@@ -1628,7 +1538,7 @@ fun GlyphixSpotifyControlPanel(
                 val isRepeatActive = repeatState != "off"
                 IconButton(onClick = onToggleRepeat) {
                     Icon(
-                        imageVector = if (repeatState == "track") Icons.Default.RepeatOne else Icons.Default.Repeat,
+                        imageVector = if (repeatState == "track") Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                         contentDescription = "Repeat",
                         tint = if (isRepeatActive) Color(0xFF1DB954) else mockupSubtextColor(),
                         modifier = Modifier.size(22.dp)
@@ -1685,9 +1595,9 @@ fun DesktopCompanionStatusCard(
                     ) {
                         Icon(
                             imageVector = if (desktopSyncDirection == "PHONE_TO_PC")
-                                Icons.Outlined.Devices
+                                Icons.Rounded.Devices
                             else
-                                Icons.Outlined.Wifi,
+                                Icons.Rounded.Wifi,
                             contentDescription = null,
                             tint = mockupAccentColor(),
                             modifier = Modifier.size(18.dp)
@@ -1771,7 +1681,7 @@ fun DesktopCompanionStatusCard(
                         modifier = Modifier.size(28.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            imageVector = Icons.Rounded.Close,
                             contentDescription = "Dismiss",
                             tint = mockupSubtextColor(),
                             modifier = Modifier.size(16.dp)
@@ -1883,7 +1793,7 @@ fun DesktopCompanionStatusCard(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Outlined.Search,
+                                    imageVector = Icons.Rounded.Search,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -2005,7 +1915,7 @@ fun DesktopCompanionStatusCard(
                             }
                         ) {
                             Icon(
-                                imageVector = if (copied) Icons.Default.Check else Icons.Default.ContentCopy,
+                                imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
                                 contentDescription = "Copy IP",
                                 tint = if (copied) Color(0xFF4CAF50) else mockupAccentColor(),
                                 modifier = Modifier.size(20.dp)
@@ -2021,7 +1931,7 @@ fun DesktopCompanionStatusCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.GraphicEq,
+                            imageVector = Icons.Rounded.GraphicEq,
                             contentDescription = null,
                             tint = Color(0xFF4CAF50),
                             modifier = Modifier.size(16.dp)
@@ -2044,5 +1954,162 @@ fun DesktopCompanionStatusCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun StatusHero(
+    caption: String,
+    title: String,
+    subtitle: String?
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = caption.uppercase(),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = NDot55FontFamily,
+                    letterSpacing = 2.sp
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                painter = painterResource(R.drawable.ic_launcher_foreground),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(24.dp)
+            )
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdvancedSectionToggle(expanded: Boolean, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable { onToggle() }
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "ADVANCED",
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontFamily = NDot55FontFamily,
+                letterSpacing = 2.sp
+            ),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+            contentDescription = if (expanded) "Collapse advanced settings" else "Expand advanced settings",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun PresetBlock(
+    preset: AudioCaptureService.PresetInfo,
+    isSelected: Boolean,
+    onSelect: () -> Unit,
+    onEdit: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val haptics = LocalHapticFeedback.current
+    var menuOpen by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(24.dp)
+
+    Box(
+        modifier = modifier
+            .aspectRatio(1f)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(
+                width = 1.dp,
+                color = if (isSelected) GlyphGreen else Color.Transparent,
+                shape = shape
+            )
+            .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                onSelect()
+            }
+            .padding(14.dp)
+    ) {
+        // Top-right options for custom presets
+        if (onEdit != null || onDelete != null) {
+            Box(Modifier.align(Alignment.TopEnd)) {
+                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(24.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "Preset options",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (onEdit != null) {
+                        DropdownMenuItem(
+                            text = { Text("Edit") },
+                            onClick = {
+                                menuOpen = false
+                                onEdit()
+                            }
+                        )
+                    }
+                    if (onDelete != null) {
+                        DropdownMenuItem(
+                            text = { Text("Delete") },
+                            onClick = {
+                                menuOpen = false
+                                onDelete()
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Center: preset name
+        Text(
+            text = preset.key,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = if (isSelected) GlyphGreen else MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .fillMaxWidth()
+        )
     }
 }

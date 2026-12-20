@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import compose.icons.FontAwesomeIcons
-import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,6 +24,8 @@ import androidx.compose.ui.unit.sp
 import com.glyphix.app.model.Announcement
 import java.text.SimpleDateFormat
 import java.util.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 
 @Composable
 fun AnnouncementModal(
@@ -133,10 +132,10 @@ fun AnnouncementModal(
                             shape = RoundedCornerShape(20.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = styleConfig.color,
-                                contentColor = Color.Black
+                                contentColor = Color.White
                             )
                         ) {
-                            Icon(FontAwesomeIcons.Solid.Download, null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Rounded.Download, null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("DOWNLOAD & INSTALL", fontWeight = FontWeight.Bold)
                         }
@@ -149,7 +148,7 @@ fun AnnouncementModal(
                         onClick = { handleOpenLink(announcement.link) },
                         colors = ButtonDefaults.textButtonColors(contentColor = styleConfig.color)
                     ) {
-                        Icon(FontAwesomeIcons.Solid.ExternalLinkAlt, null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Rounded.OpenInNew, null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(announcement.linkText ?: "Open Link", fontWeight = FontWeight.Bold)
                     }
@@ -191,7 +190,7 @@ fun AnnouncementEditorScreen(
                 title = { Text("Create Announcement", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onDismiss) {
-                        Icon(FontAwesomeIcons.Solid.Times, "Close")
+                        Icon(Icons.Rounded.Close, "Close")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
@@ -325,7 +324,7 @@ fun AnnouncementEditorScreen(
                     .height(56.dp),
                 shape = RoundedCornerShape(16.dp)
             ) {
-                Icon(FontAwesomeIcons.Solid.PaperPlane, null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Send, null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Post Announcement", fontWeight = FontWeight.Bold)
             }
@@ -404,7 +403,7 @@ fun AnnouncementHistoryScreen(
                     if (announcements.isNotEmpty()) {
                         IconButton(onClick = { showClearConfirmDialog = true }) {
                             Icon(
-                                FontAwesomeIcons.Solid.Trash,
+                                Icons.Rounded.Delete,
                                 contentDescription = "Clear App News",
                                 modifier = Modifier.size(18.dp),
                                 tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
@@ -413,7 +412,7 @@ fun AnnouncementHistoryScreen(
                     } else if (hasClearedNews) {
                         IconButton(onClick = { onRestoreNews?.invoke() }) {
                             Icon(
-                                FontAwesomeIcons.Solid.History,
+                                Icons.Rounded.History,
                                 contentDescription = "Restore News",
                                 modifier = Modifier.size(18.dp),
                                 tint = MaterialTheme.colorScheme.primary
@@ -429,7 +428,7 @@ fun AnnouncementHistoryScreen(
         if (announcements.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(FontAwesomeIcons.Solid.Inbox, null, modifier = Modifier.size(64.dp), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
+                    Icon(Icons.Rounded.Inbox, null, modifier = Modifier.size(64.dp), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f))
                     Spacer(modifier = Modifier.height(16.dp))
                     Text("No announcements yet", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f))
                     if (hasClearedNews) {
@@ -439,7 +438,7 @@ fun AnnouncementHistoryScreen(
                             shape = RoundedCornerShape(16.dp),
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
                         ) {
-                            Icon(FontAwesomeIcons.Solid.History, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Rounded.History, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("Restore Cleared News", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                         }
@@ -502,7 +501,7 @@ fun AnnouncementHistoryScreen(
                                         modifier = Modifier.size(32.dp)
                                     ) {
                                         Icon(
-                                            FontAwesomeIcons.Solid.Times,
+                                            Icons.Rounded.Close,
                                             contentDescription = "Dismiss",
                                             modifier = Modifier.size(14.dp),
                                             tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
@@ -548,10 +547,10 @@ fun AnnouncementHistoryScreen(
                                         shape = RoundedCornerShape(12.dp),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = config.color,
-                                            contentColor = Color.Black
+                                            contentColor = Color.White
                                         )
                                     ) {
-                                        Icon(FontAwesomeIcons.Solid.Download, null, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Rounded.Download, null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text("Download & Install Update", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                                     }
@@ -567,7 +566,7 @@ fun AnnouncementHistoryScreen(
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = config.color),
                                     border = androidx.compose.foundation.BorderStroke(1.dp, config.color.copy(alpha = 0.3f))
                                 ) {
-                                    Icon(FontAwesomeIcons.Solid.ExternalLinkAlt, null, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.OpenInNew, null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(announcement.linkText ?: "View More", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                                 }
@@ -588,9 +587,9 @@ private data class AnnouncementStyleConfig(
 @Composable
 private fun getStyleConfig(style: String): AnnouncementStyleConfig {
     return when (style.uppercase(Locale.ROOT)) {
-        "URGENT" -> AnnouncementStyleConfig(FontAwesomeIcons.Solid.ExclamationTriangle, Color(0xFFE91E63))
-        "FEATURE" -> AnnouncementStyleConfig(FontAwesomeIcons.Solid.Magic, Color(0xFF4CAF50))
-        "UPDATE", "RELEASE" -> AnnouncementStyleConfig(FontAwesomeIcons.Solid.Rocket, Color(0xFF00E676))
-        else -> AnnouncementStyleConfig(FontAwesomeIcons.Solid.InfoCircle, MaterialTheme.colorScheme.primary)
+        "URGENT" -> AnnouncementStyleConfig(Icons.Rounded.Warning, Color(0xFFE91E63))
+        "FEATURE" -> AnnouncementStyleConfig(Icons.Rounded.AutoFixHigh, Color(0xFF4CAF50))
+        "UPDATE", "RELEASE" -> AnnouncementStyleConfig(Icons.Rounded.RocketLaunch, Color(0xFF00E676))
+        else -> AnnouncementStyleConfig(Icons.Rounded.Info, MaterialTheme.colorScheme.primary)
     }
 }

@@ -46,9 +46,6 @@ import androidx.compose.ui.unit.sp
 import com.glyphix.app.R
 import com.glyphix.app.model.TorchMode
 import com.glyphix.app.ui.*
-import compose.icons.FontAwesomeIcons
-import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.ArrowLeft
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

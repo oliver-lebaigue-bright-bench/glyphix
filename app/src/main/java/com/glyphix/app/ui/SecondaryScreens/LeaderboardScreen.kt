@@ -20,7 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -33,12 +33,11 @@ import com.glyphix.app.R
 import com.glyphix.app.model.LeaderboardEntry
 import com.glyphix.app.ui.ExpressiveCard
 import com.glyphix.app.ui.ScreenTitle
-import compose.icons.FontAwesomeIcons
-import compose.icons.fontawesomeicons.Solid
-import compose.icons.fontawesomeicons.solid.*
 import com.glyphix.app.ui.*
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
 
 @Composable
 internal fun LeaderboardScreen(
@@ -77,7 +76,8 @@ internal fun LeaderboardScreen(
 
     Surface(
         modifier = modifier.fillMaxSize(),
-        color = Color.Transparent
+        color = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Column(
             modifier = Modifier.fillMaxSize()
@@ -96,7 +96,7 @@ internal fun LeaderboardScreen(
                     ScreenTitle(text = "Leaderboard", modifier = Modifier.weight(1f).padding(bottom = 0.dp))
                     IconButton(onClick = { onRefresh() }) {
                         Icon(
-                            imageVector = FontAwesomeIcons.Solid.Sync,
+                            imageVector = Icons.Rounded.Sync,
                             contentDescription = "Refresh",
                             tint = GlyphGreen,
                             modifier = Modifier.size(16.dp)
@@ -106,29 +106,30 @@ internal fun LeaderboardScreen(
             }
 
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = PaddingValues(bottom = 80.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                contentPadding = PaddingValues(bottom = 160.dp)
             ) {
                 item {
                     var podiumVisible by remember { mutableStateOf(false) }
                     LaunchedEffect(Unit) { podiumVisible = true }
-                    
+
                     AnimatedVisibility(
                         visible = podiumVisible,
                         enter = expandVertically(tween(600, easing = EaseOutBack)) + fadeIn()
                     ) {
-                        PodiumHeader(
-                            entries = entries.take(3),
-                            onImageClick = { selectedImageUrl = it }
-                        )
+                        Box(modifier = Modifier.padding(bottom = 10.dp)) {
+                            PodiumHeader(
+                                entries = entries.take(3),
+                                onImageClick = { selectedImageUrl = it }
+                            )
+                        }
                     }
                 }
 
                 if (entries.isEmpty()) {
                     item {
                         ExpressiveCard(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
-                            border = BorderStroke(1.dp, GlyphGreen.copy(alpha = 0.2f)),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                         ) {
                             Column(
@@ -139,7 +140,7 @@ internal fun LeaderboardScreen(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Icon(
-                                    imageVector = FontAwesomeIcons.Solid.Trophy,
+                                    imageVector = Icons.Rounded.EmojiEvents,
                                     contentDescription = null,
                                     tint = GlyphGreen,
                                     modifier = Modifier.size(36.dp)
@@ -183,7 +184,11 @@ internal fun LeaderboardScreen(
                                         slideInVertically(tween(400, delayMillis = index * 50)) { it / 2 }
                             ) {
                                 Box(modifier = Modifier.padding(horizontal = 16.dp)) {
-                                    LeaderboardItem(index + 4, entry) {
+                                    LeaderboardItem(
+                                        rank = index + 4,
+                                        entry = entry,
+                                        shape = segmentedShape(index, entries.size - 3)
+                                    ) {
                                         selectedImageUrl = entry.profilePictureUrl
                                     }
                                 }
@@ -196,106 +201,19 @@ internal fun LeaderboardScreen(
     }
 }
 
-private data class LeaderboardParticle(
-    val x: Float,
-    val speed: Float,
-    val size: androidx.compose.ui.unit.Dp,
-    val delay: Float
-)
-
 @Composable
 private fun PodiumHeader(
     entries: List<LeaderboardEntry>,
     onImageClick: (String) -> Unit
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "podium_bg")
-    val bgOffset by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(10000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "bg_offset"
-    )
-
-    // Particle state
-    val particles = remember {
-        List(25) {
-            var x = Random.nextFloat()
-            // Bias away from Rank 3 (right side)
-            if (x > 0.7f && Random.nextFloat() > 0.4f) {
-                x = Random.nextFloat() * 0.7f
-            }
-            
-            LeaderboardParticle(
-                x = x,
-                speed = 0.4f + Random.nextFloat() * 0.6f,
-                size = (1f + Random.nextFloat() * 3f).dp,
-                delay = Random.nextFloat()
-            )
-        }
-    }
-    
-    val time by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(6000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "particle_time"
-    )
-
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(RoundedCornerShape(32.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                        MaterialTheme.colorScheme.surface,
-                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.2f)
-                    ),
-                    start = Offset(1f, 0f),
-                    end = Offset(1000f * bgOffset, 1000f)
-                )
-            )
-            .border(
-                BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
-                RoundedCornerShape(32.dp)
-            )
+            .clip(RoundedCornerShape(24.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .padding(16.dp)
     ) {
-        // Shimmering fire particle effect
-        Canvas(modifier = Modifier.matchParentSize()) {
-            particles.forEach { p ->
-                val progress = (time + p.delay) % 1f
-                val yPos = size.height * (1f - progress)
-                // Add a little horizontal sway like smoke
-                val xSway = kotlin.math.sin(progress * 2 * kotlin.math.PI.toFloat()) * 10.dp.toPx()
-                val xPos = (size.width * p.x) + xSway
-                
-                // Fade in at bottom, fade out at top
-                val alpha = when {
-                    progress < 0.2f -> progress * 5f
-                    progress > 0.7f -> kotlin.math.max(0f, (1f - progress) * 3.33f)
-                    else -> 1f
-                }
-                
-                // Shimmer: oscillate size slightly
-                val shimmer = 0.8f + (kotlin.math.sin((time + p.delay) * 20f) * 0.2f)
-                
-                drawCircle(
-                    color = Color.White.copy(alpha = alpha * 0.25f),
-                    radius = p.size.toPx() * shimmer,
-                    center = Offset(xPos, yPos)
-                )
-            }
-        }
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -371,12 +289,12 @@ private fun PodiumPlaceholderItem(
                 modifier = Modifier
                     .size(avatarSize)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.04f))
-                    .border(BorderStroke(1.dp, rankColor.copy(alpha = 0.25f)), CircleShape),
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .border(BorderStroke(1.dp, rankColor), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = FontAwesomeIcons.Solid.User,
+                    imageVector = Icons.Rounded.Person,
                     contentDescription = null,
                     tint = rankColor.copy(alpha = 0.3f),
                     modifier = Modifier.size(avatarSize / 2)
@@ -394,7 +312,7 @@ private fun PodiumPlaceholderItem(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    color = Color.Black
+                    color = Color.White
                 )
             }
         }
@@ -431,16 +349,6 @@ private fun PodiumItem(
     }
 
     val avatarSize = if (rank == 1) 88.dp else 68.dp
-    val infiniteTransition = rememberInfiniteTransition(label = "glow")
-    val glowAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.2f,
-        targetValue = 0.6f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2000, easing = LinearOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "glow_alpha"
-    )
 
     Column(
         modifier = modifier
@@ -450,18 +358,9 @@ private fun PodiumItem(
     ) {
         Box(contentAlignment = Alignment.BottomCenter) {
             if (rank == 1) {
-                // Glow behind rank 1 - moved down a little
-                Box(
-                    modifier = Modifier
-                        .size(avatarSize + 16.dp)
-                        .offset(y = 10.dp)
-                        .background(rankColor.copy(alpha = glowAlpha * 0.3f), CircleShape)
-                        .scale(1.2f)
-                )
-                
                 // Crown for Rank 1
                 Icon(
-                    imageVector = FontAwesomeIcons.Solid.Crown,
+                    imageVector = Icons.Rounded.WorkspacePremium,
                     contentDescription = null,
                     tint = rankColor,
                     modifier = Modifier
@@ -474,7 +373,7 @@ private fun PodiumItem(
                 modifier = Modifier
                     .size(avatarSize)
                     .clip(CircleShape)
-                    .background(rankColor.copy(alpha = 0.2f))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
                     .border(BorderStroke(if (rank == 1) 3.dp else 2.dp, rankColor), CircleShape)
                     .clickable { entry.profilePictureUrl?.let { onImageClick(it) } },
                 contentAlignment = Alignment.Center
@@ -488,7 +387,7 @@ private fun PodiumItem(
                     )
                 } else {
                     Icon(
-                        imageVector = FontAwesomeIcons.Solid.User,
+                        imageVector = Icons.Rounded.Person,
                         contentDescription = null,
                         tint = rankColor,
                         modifier = Modifier.size(avatarSize / 2)
@@ -507,7 +406,7 @@ private fun PodiumItem(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Black,
-                    color = Color.Black
+                    color = Color.White
                 )
             }
         }
@@ -518,6 +417,7 @@ private fun PodiumItem(
             text = entry.name,
             style = if (rank == 1) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             textAlign = TextAlign.Center
         )
@@ -527,11 +427,11 @@ private fun PodiumItem(
             horizontalArrangement = Arrangement.Center,
             modifier = Modifier
                 .clip(RoundedCornerShape(8.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
                 .padding(horizontal = 6.dp, vertical = 2.dp)
         ) {
             Icon(
-                imageVector = FontAwesomeIcons.Solid.Trophy,
+                imageVector = Icons.Rounded.EmojiEvents,
                 contentDescription = null,
                 modifier = Modifier.size(10.dp),
                 tint = rankColor
@@ -540,17 +440,23 @@ private fun PodiumItem(
             Text(
                 text = formatDuration(entry.totalTimeMs),
                 style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
             )
         }
     }
 }
 
 @Composable
-private fun LeaderboardItem(rank: Int, entry: LeaderboardEntry, onImageClick: () -> Unit) {
+private fun LeaderboardItem(
+    rank: Int,
+    entry: LeaderboardEntry,
+    shape: CornerBasedShape = RoundedCornerShape(24.dp),
+    onImageClick: () -> Unit
+) {
     ExpressiveCard(
-        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.05f))
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = shape
     ) {
         Row(
             modifier = Modifier
@@ -583,7 +489,7 @@ private fun LeaderboardItem(rank: Int, entry: LeaderboardEntry, onImageClick: ()
                     )
                 } else {
                     Icon(
-                        imageVector = FontAwesomeIcons.Solid.User,
+                        imageVector = Icons.Rounded.Person,
                         contentDescription = null,
                         modifier = Modifier.size(20.dp),
                         tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
@@ -595,7 +501,8 @@ private fun LeaderboardItem(rank: Int, entry: LeaderboardEntry, onImageClick: ()
                 Text(
                     text = entry.name,
                     style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = formatDuration(entry.totalTimeMs),
@@ -604,12 +511,6 @@ private fun LeaderboardItem(rank: Int, entry: LeaderboardEntry, onImageClick: ()
                 )
             }
 
-            Icon(
-                imageVector = FontAwesomeIcons.Solid.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f),
-                modifier = Modifier.size(14.dp)
-            )
         }
     }
 }

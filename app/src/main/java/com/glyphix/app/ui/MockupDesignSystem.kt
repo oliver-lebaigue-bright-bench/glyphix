@@ -526,20 +526,17 @@ private data class TabItem(
 )
 
 private fun getTabItem(tab: Tab): TabItem = when (tab) {
-    Tab.Audio -> TabItem(Tab.Audio, icon = Icons.Rounded.MusicNote, label = "Audio")
+    Tab.Music -> TabItem(Tab.Music, icon = Icons.Rounded.LibraryMusic, label = "Music")
+    Tab.Audio -> TabItem(Tab.Audio, icon = Icons.Rounded.GraphicEq, label = "Audio")
     Tab.Leaderboard -> TabItem(Tab.Leaderboard, icon = Icons.Rounded.EmojiEvents, label = "Leaderboard")
-    Tab.Spotify -> TabItem(Tab.Spotify, icon = Icons.Rounded.GraphicEq, label = "Spotify")
+    Tab.Spotify -> TabItem(Tab.Spotify, icon = Icons.Rounded.MusicNote, label = "Spotify")
     Tab.Info -> TabItem(Tab.Info, icon = Icons.Rounded.Info, label = "Info")
     Tab.Settings -> TabItem(Tab.Settings, icon = Icons.Rounded.Settings, label = "Settings")
     else -> TabItem(tab, label = tab.label)
 }
 
 private fun getNavItemsForTab(tab: Tab): List<TabItem> {
-    return listOf(
-        getTabItem(Tab.Audio),
-        getTabItem(Tab.Leaderboard),
-        getTabItem(Tab.Settings)
-    )
+    return com.glyphix.app.music.primaryGlyphixTabs().map { getTabItem(it) }
 }
 
 /**
@@ -576,6 +573,9 @@ fun SpeedDialFabMenu(
         val list = mutableListOf<Triple<String, ImageVector, AudioCaptureService.CaptureSource>>()
         if (isRunning) {
             list.add(Triple("Stop Visualizer", Icons.Rounded.Stop, AudioCaptureService.CaptureSource.INTERNAL))
+        }
+        if (com.glyphix.app.music.MusicIntegration.available) {
+            list.add(Triple("Built-in music", Icons.Default.MusicNote, AudioCaptureService.CaptureSource.SIMPMUSIC))
         }
         list.addAll(listOf(
             Triple("Smart Source", Icons.Rounded.StarOutline, AudioCaptureService.CaptureSource.SMART),

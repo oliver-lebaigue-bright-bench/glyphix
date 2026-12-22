@@ -71,8 +71,7 @@ fun GlyphixTheme(
     CompositionLocalProvider(
         LocalAppSpacing provides appSpacing,
         LocalIsGlassTheme provides (themeName == "Glass"),
-        LocalBananaMode provides false,
-        LocalPenisMode provides false
+        LocalBananaMode provides false
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
@@ -103,4 +102,3 @@ class AppSpacing(
 val LocalAppSpacing = staticCompositionLocalOf { AppSpacing() }
 val LocalIsGlassTheme = compositionLocalOf { false }
 val LocalBananaMode = compositionLocalOf { false }
-val LocalPenisMode = compositionLocalOf { false }

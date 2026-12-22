@@ -19,4 +19,4 @@ The goal is to make the navbar tab switching animation more fluid and premium. T
 - Deploy the app and switch between tabs (Audio, Leaderboard, Info, Settings).
 - Observe the fluidity of the white indicator pill.
 - Check the icon animations to ensure they "pop" satisfyingly.
-- Verify that "Banana Mode" and "Penis Mode" still work correctly with the new animations.
+- Verify that "Banana Mode" still work correctly with the new animations.

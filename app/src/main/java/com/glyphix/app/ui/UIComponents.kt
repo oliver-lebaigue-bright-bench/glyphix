@@ -1297,12 +1297,7 @@ fun NativeBottomBar(
     val uiAmp = LocalUIAmplitude.current
 
     val visibleTabs = remember {
-        listOf(
-            Tab.Audio,
-            Tab.Leaderboard,
-            Tab.Settings,
-            Tab.Info
-        )
+        com.glyphix.app.music.primaryGlyphixTabs()
     }
 
     if (isGlass) {
@@ -1398,7 +1393,8 @@ fun NativeBottomBar(
                                 )
                             } else {
                                 when (tab) {
-                                    Tab.Audio -> Icon(Icons.Rounded.MusicNote, null, iconModifier, tint = contentColor)
+                                    Tab.Music -> Icon(Icons.Rounded.LibraryMusic, null, iconModifier, tint = contentColor)
+                                    Tab.Audio -> Icon(Icons.Rounded.GraphicEq, null, iconModifier, tint = contentColor)
                                     Tab.Leaderboard -> Icon(Icons.Rounded.EmojiEvents, null, iconModifier, tint = contentColor)
                                     Tab.Glyphs -> Icon(painterResource(R.drawable.ic_nav_glyphs), null, iconModifier, tint = contentColor)
                                     Tab.Spotify -> Icon(Icons.Rounded.MusicNote, null, iconModifier, tint = contentColor)
@@ -1461,7 +1457,8 @@ fun NativeBottomBar(
                             )
                         } else {
                             when (tab) {
-                                Tab.Audio -> Icon(Icons.Rounded.MusicNote, null, iconModifier)
+                                Tab.Music -> Icon(Icons.Rounded.LibraryMusic, null, iconModifier)
+                                Tab.Audio -> Icon(Icons.Rounded.GraphicEq, null, iconModifier)
                                 Tab.Leaderboard -> Icon(Icons.Rounded.EmojiEvents, null, iconModifier)
                                 Tab.Glyphs -> Icon(painterResource(R.drawable.ic_nav_glyphs), null, iconModifier)
                                 Tab.Spotify -> Icon(Icons.Rounded.MusicNote, null, iconModifier)

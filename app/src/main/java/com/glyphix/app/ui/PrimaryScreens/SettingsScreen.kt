@@ -503,6 +503,8 @@ internal fun SettingsScreen(
                         onCheckedChange = { viewModel.setHideNoveltyMode(it) }
                     )
                 }
+
+                Spacer(Modifier.height(14.dp))
                 val aodEnabled by viewModel.aodEnabled.collectAsStateWithLifecycle()
                 Row(
                     modifier = Modifier.fillMaxWidth(),

@@ -233,6 +233,7 @@ class MainActivity : ComponentActivity() {
             FirebaseDatabase.getInstance().setPersistenceEnabled(true)
         } catch (_: Exception) {}
 
+        com.glyphix.app.music.MusicIntegration.feature?.attach(this) { viewModel.selectTab(Tab.Music) }
         val intent = Intent(this, AudioCaptureService::class.java)
         bindService(intent, serviceConnection, BIND_AUTO_CREATE)
 
@@ -369,6 +370,9 @@ class MainActivity : ComponentActivity() {
             startForegroundService(intent)
 
             val source = viewModel.captureSource.value
+            if (source == AudioCaptureService.CaptureSource.SIMPMUSIC) {
+                com.glyphix.app.music.MusicIntegration.feature?.onSourceSelected()
+            }
             s.setCaptureSource(source)
             when (source) {
                 AudioCaptureService.CaptureSource.INTERNAL -> launchProjection()
@@ -379,6 +383,7 @@ class MainActivity : ComponentActivity() {
                         audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     }
                 }
+                AudioCaptureService.CaptureSource.SIMPMUSIC -> s.startVisualizer()
                 AudioCaptureService.CaptureSource.SMART -> s.startVisualizer()
                 AudioCaptureService.CaptureSource.VIZUALIZER -> s.startVisualizer()
                 AudioCaptureService.CaptureSource.SPOTIFY -> s.startVisualizer()
@@ -389,6 +394,9 @@ class MainActivity : ComponentActivity() {
 
     private fun switchCaptureSource(source: AudioCaptureService.CaptureSource) {
         viewModel.setCaptureSource(source)
+        if (source == AudioCaptureService.CaptureSource.SIMPMUSIC) {
+            com.glyphix.app.music.MusicIntegration.feature?.onSourceSelected()
+        }
         val s = service
         if (s != null && s.isVisualizerRunning) {
             when (source) {
@@ -524,6 +532,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        com.glyphix.app.music.MusicIntegration.feature?.detach(this)
         super.onDestroy()
         unbindService(serviceConnection)
         audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
@@ -541,6 +550,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        com.glyphix.app.music.MusicIntegration.feature?.onIntent(intent)
         intent.data?.let { uri ->
             if (uri.scheme == "glyphix" && uri.host == "spotify-callback") {
                 viewModel.spotifyAuthManager.handleAuthCallback(uri)
@@ -587,11 +597,7 @@ internal fun GlyphixApp(
     val context = LocalContext.current
 
     val visibleTabs = remember {
-        listOf(
-            Tab.Audio,
-            Tab.Leaderboard,
-            Tab.Settings
-        )
+        com.glyphix.app.music.primaryGlyphixTabs()
     }
 
     val pagerState = rememberPagerState(initialPage = visibleTabs.indexOf(selectedTab).coerceAtLeast(0)) { visibleTabs.size }
@@ -647,6 +653,7 @@ internal fun GlyphixApp(
     val developerModeEnabled by viewModel.developerModeEnabled.collectAsStateWithLifecycle()
 
     val screenTitle = when (selectedTab) {
+        Tab.Music -> "Music"
         Tab.Audio -> "Glyphix"
         Tab.Leaderboard -> "Leaderboard"
         Tab.Spotify -> "Spotify"
@@ -822,6 +829,21 @@ internal fun GlyphixApp(
                             viewModel = viewModel
                         )
                     }
+                    Tab.Music -> {
+                        Column(Modifier.fillMaxSize().padding(bottom = 100.dp)) {
+                            val musicSource = AudioCaptureService.CaptureSource.SIMPMUSIC
+                            androidx.compose.material3.FilterChip(
+                                selected = isRunning && captureSource == musicSource,
+                                onClick = {
+                                    if (isRunning && captureSource == musicSource) onToggleVisualizer()
+                                    else onSwitchCaptureSource(musicSource)
+                                },
+                                label = { Text("Visualise built-in music") },
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                            com.glyphix.app.music.MusicIntegration.feature?.Screen(Modifier.weight(1f))
+                        }
+                    }
                     Tab.Spotify -> {
                         SpotifyScreen(
                             spotifyRepo = viewModel.spotifyRepository,
@@ -889,6 +911,13 @@ internal fun GlyphixApp(
             }
         }
 
+        // The same native player remains available while configuring Glyphs, haptics and audio.
+        if (selectedTab != Tab.Music) {
+            com.glyphix.app.music.MusicIntegration.feature?.Player(
+                Modifier.align(Alignment.BottomCenter).padding(bottom = 104.dp, start = 16.dp, end = 16.dp),
+                onOpenMusic = { viewModel.selectTab(Tab.Music) }
+            )
+        }
         // Floating Bottom Navigation Bar (Floats directly over pages with no reserved space)
         FloatingBottomBar(
             selectedTab = selectedTab,

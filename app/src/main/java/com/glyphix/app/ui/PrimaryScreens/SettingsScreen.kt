@@ -68,6 +68,10 @@ internal fun SettingsScreen(
     val isGlass = LocalIsGlassTheme.current
     val haptics = LocalHapticFeedback.current
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
+    val isAnonymous by viewModel.isAnonymous.collectAsStateWithLifecycle()
+    val firebaseUser = remember(userProfile, isAnonymous) {
+        com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+    }
     val selectedTheme by viewModel.selectedTheme.collectAsStateWithLifecycle()
     val selectedFont by viewModel.selectedFont.collectAsStateWithLifecycle()
     val m3eEnabled by viewModel.m3eEnabled.collectAsStateWithLifecycle()
@@ -89,6 +93,221 @@ internal fun SettingsScreen(
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
+        // 0. Google Account & Cloud Sync Card
+        AnimatedItem {
+            MockupCard {
+                Text(
+                    text = "Account & Cloud Sync",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 19.sp
+                    ),
+                    color = mockupTextColor()
+                )
+                Spacer(Modifier.height(14.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(44.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            val photo = userProfile?.profilePictureUrl ?: firebaseUser?.photoUrl?.toString()
+                            if (!photo.isNullOrBlank()) {
+                                coil3.compose.AsyncImage(
+                                    model = photo,
+                                    contentDescription = null,
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().clip(CircleShape)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = if (isAnonymous) Icons.Rounded.PersonOutline else Icons.Rounded.VerifiedUser,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = userProfile?.displayName?.takeIf { it.isNotBlank() }
+                                ?: firebaseUser?.displayName?.takeIf { it.isNotBlank() }
+                                ?: if (isAnonymous) "Guest Profile" else "Glyphix User",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                            color = mockupTextColor()
+                        )
+                        Text(
+                            text = if (isAnonymous) {
+                                "Sign in with Google to sync stats, presets & leaderboard"
+                            } else {
+                                firebaseUser?.email?.takeIf { it.isNotBlank() } ?: "Google account linked · Cloud synced"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = mockupSubtextColor()
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+
+                if (isAnonymous) {
+                    Button(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            onGoogleSignIn()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.Login,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Sign in with Google", fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                onOpenProfile()
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("Profile", fontWeight = FontWeight.SemiBold)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                onGoogleSignIn()
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("Switch Google")
+                        }
+                    }
+                }
+            }
+        }
+
+        // 0b. Built-in Music Engine & Failover Card
+        val musicFeature = com.glyphix.app.music.MusicIntegration.feature
+        if (musicFeature != null) {
+            AnimatedItem {
+                val activeEngine by musicFeature.activeEngine.collectAsStateWithLifecycle()
+                val autoFailover by musicFeature.autoFailoverEnabled.collectAsStateWithLifecycle()
+
+                MockupCard {
+                    Text(
+                        text = "Built-in Music Engine",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 19.sp
+                        ),
+                        color = mockupTextColor()
+                    )
+                    Text(
+                        text = "Access music right inside Glyphix with instant failover",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = mockupSubtextColor()
+                    )
+                    Spacer(Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        com.glyphix.app.music.MusicEngine.entries.forEach { engine ->
+                            val selected = engine == activeEngine
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                        musicFeature.selectEngine(engine)
+                                    },
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                                )
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text(
+                                        text = engine.displayName,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else mockupTextColor()
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = if (engine == com.glyphix.app.music.MusicEngine.JUSPLAYER) "Primary · Greeny-Goblins" else "Fallback · SimpMusic",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else mockupSubtextColor()
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Auto-failover to SimpMusic",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
+                                color = mockupTextColor()
+                            )
+                            Text(
+                                text = "Switch automatically if JusPlayer hits repeated playback errors",
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                color = mockupSubtextColor()
+                            )
+                        }
+                        MockupPillToggle(
+                            checked = autoFailover,
+                            onCheckedChange = { musicFeature.setAutoFailover(it) }
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    FilledTonalButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            musicFeature.openYouTubeMusicLogin()
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(Icons.Rounded.LibraryMusic, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Sign in to YouTube Music (Google)", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+
         // 1. Appearance Card (Replicating `settings.png` with animated inline drawers)
         AnimatedItem {
             MockupCard {

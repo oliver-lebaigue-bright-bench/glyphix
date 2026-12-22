@@ -5,6 +5,8 @@ plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.plugin.compose'
     id 'com.google.gms.google-services'
+    id 'com.google.dagger.hilt.android'
+    id 'com.google.devtools.ksp'
 }
 
 android {
@@ -16,8 +18,9 @@ android {
         applicationId "com.glyphix.app"
         minSdk 26
         targetSdk 36
-        versionCode 1
-        versionName '1.0-beta.2'
+        versionCode 10
+        versionName '1.0.0-rc.1'
+        manifestPlaceholders = [discordRedirectScheme: 'discord-1165706613961789445']
     }
 
     signingConfigs {
@@ -54,6 +57,8 @@ android {
         main {
             java.srcDir '../simpmusic-integration/src/main/kotlin'
             java.srcDir '../.simpmusic-build/glyphix-android-extras/src'
+            kotlin.srcDir '../simpmusic-integration/src/main/kotlin'
+            kotlin.srcDir '../.simpmusic-build/glyphix-android-extras/src'
             manifest.srcFile '../simpmusic-integration/src/main/AndroidManifest.xml'
             res.srcDir '../simpmusic-integration/src/main/res'
             res.srcDir '../.simpmusic-build/glyphix-android-extras/res'
@@ -62,7 +67,8 @@ android {
     }
     packaging {
         resources.excludes += ['META-INF/DEPENDENCIES', 'META-INF/LICENSE*', 'META-INF/NOTICE*',
-            'META-INF/ASL2.0', 'META-INF/CONTRIBUTORS.md', 'META-INF/versions/9/OSGI-INF/MANIFEST.MF']
+            'META-INF/ASL2.0', 'META-INF/AL2.0', 'META-INF/LGPL2.1', 'META-INF/CONTRIBUTORS.md',
+            'META-INF/versions/9/OSGI-INF/MANIFEST.MF', 'META-INF/INDEX.LIST', 'META-INF/io.netty.versions.properties']
     }
     // Community translations are incomplete in beta. Android falls back to English;
     // keep every gap in the report while treating it as a warning, not a runtime failure.
@@ -88,6 +94,10 @@ kotlin {
     }
 }
 
+configurations.configureEach {
+    exclude group: 'com.github.TeamNewPipe', module: 'NewPipeExtractor'
+}
+
 dependencies {
     implementation libs.glance
     implementation libs.glance.appwidget
@@ -97,6 +107,12 @@ dependencies {
     } else {
         implementation project(':crashlytics-empty')
     }
+    implementation project(':jusplayer')
+    implementation 'com.google.dagger:hilt-android:2.60.1'
+    ksp 'com.google.dagger:hilt-android-compiler:2.60.1'
+    ksp 'org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.20'
+    implementation 'androidx.media3:media3-exoplayer:1.11.1'
+    implementation 'androidx.media3:media3-session:1.11.1'
     implementation project(':composeApp')
     implementation project(':data')
     implementation project(':domain')
@@ -117,11 +133,14 @@ dependencies {
     // 2. Compose BOM - Manages versions for all compose libs below
     implementation platform('androidx.compose:compose-bom:2026.09.00')
 
-    // Firebase
+    // Firebase & Google Sign-In (Credential Manager + legacy fallback)
     implementation platform('com.google.firebase:firebase-bom:34.15.0')
     implementation 'com.google.firebase:firebase-analytics'
     implementation 'com.google.firebase:firebase-database'
     implementation 'com.google.android.gms:play-services-auth:21.6.0'
+    implementation 'androidx.credentials:credentials:1.5.0'
+    implementation 'androidx.credentials:credentials-play-services-auth:1.5.0'
+    implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0'
     implementation 'com.google.firebase:firebase-auth'
 
@@ -140,8 +159,8 @@ dependencies {
     implementation 'androidx.compose.foundation:foundation'
     implementation 'androidx.compose.ui:ui-text'
 
-    // 4. Material 3
-    implementation "androidx.compose.material3:material3"
+    // 4. Material 3 (aligned with SimpMusic material3-multiplatform & JusPlayer expressive toolbar)
+    implementation 'androidx.compose.material3:material3:1.5.0-alpha22'
     implementation 'com.google.android.material:material:1.14.0'
     implementation 'androidx.graphics:graphics-shapes:1.1.0'
 

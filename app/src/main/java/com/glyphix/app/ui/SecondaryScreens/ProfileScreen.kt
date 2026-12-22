@@ -309,7 +309,7 @@ fun ProfileScreen(
                     }
                 }
 
-                // Account action: single entry, no repeated leaderboard button
+                // Account actions: Google Sign-In, Switch Account, or Sign Out
                 if (isAnonymous) {
                     MockupCard {
                         Row(
@@ -329,17 +329,79 @@ fun ProfileScreen(
                                 modifier = Modifier.size(24.dp)
                             )
                             Spacer(Modifier.width(14.dp))
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Link Google Account",
+                                    text = "Sign in with Google",
                                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                                     color = mockupTextColor()
                                 )
                                 Text(
-                                    text = "Save stats & presets across devices",
+                                    text = "Save stats, presets & leaderboard rank across devices",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = mockupSubtextColor()
                                 )
+                            }
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = mockupSubtextColor()
+                            )
+                        }
+                    }
+                } else {
+                    val googleEmail = remember(currentUserId) {
+                        com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.email
+                    }
+                    MockupCard {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.VerifiedUser,
+                                    contentDescription = null,
+                                    tint = mockupAccentColor(),
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Google Account Linked",
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = mockupTextColor()
+                                    )
+                                    if (!googleEmail.isNullOrBlank()) {
+                                        Text(
+                                            text = googleEmail,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = mockupSubtextColor()
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                        onGoogleSignIn()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Switch Account")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                        viewModel.signOut()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Sign Out")
+                                }
                             }
                         }
                     }

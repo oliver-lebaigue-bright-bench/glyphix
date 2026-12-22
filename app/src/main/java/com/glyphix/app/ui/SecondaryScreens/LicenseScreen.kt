@@ -53,17 +53,39 @@ internal fun LicenseScreen(
 
             if (com.glyphix.app.music.MusicIntegration.available) {
                 val context = androidx.compose.ui.platform.LocalContext.current
-                val musicLicense = androidx.compose.runtime.remember {
-                    context.assets.open("SimpMusic-GPL-3.0.txt").bufferedReader().use { it.readText() }
-                }
-                var expanded by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-                ExpressiveCard {
-                    Text("SimpMusic and SimpMusic core", style = MaterialTheme.typography.titleMedium)
-                    Text("Music engine and interface by maxrave-dev and contributors. Native Glyphix integration modifications are provided under GPL-3.0-only. Original Glyphix source retains its MIT notice.")
-                    TextButton(onClick = { expanded = !expanded }) {
-                        Text(if (expanded) "Hide GPL licence" else "Read GPL licence")
+                val jusPlayerLicense = androidx.compose.runtime.remember {
+                    runCatching {
+                        context.assets.open("JusPlayer-GPL-3.0.txt").bufferedReader().use { it.readText() }
+                    }.getOrElse {
+                        "GNU General Public License v3.0 — https://github.com/shubh72010/Greeny-Goblins/blob/main/LICENSE"
                     }
-                    if (expanded) Text(musicLicense, style = MaterialTheme.typography.bodySmall)
+                }
+                val simpMusicLicense = androidx.compose.runtime.remember {
+                    runCatching {
+                        context.assets.open("SimpMusic-GPL-3.0.txt").bufferedReader().use { it.readText() }
+                    }.getOrElse {
+                        "GNU General Public License v3.0 — https://github.com/maxrave-dev/SimpMusic/blob/main/LICENSE"
+                    }
+                }
+                var expandedJus by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                var expandedSimp by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+
+                ExpressiveCard {
+                    Text("JusPlayer (Greeny-Goblins / ArchiveTune)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Primary built-in music engine by shubh72010, rukamori (ArchiveTune) and contributors. Licensed under GPL-3.0.")
+                    TextButton(onClick = { expandedJus = !expandedJus }) {
+                        Text(if (expandedJus) "Hide GPL-3.0 licence" else "Read GPL-3.0 licence")
+                    }
+                    if (expandedJus) Text(jusPlayerLicense, style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.height(12.dp))
+                ExpressiveCard {
+                    Text("SimpMusic and SimpMusic core", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Fallback built-in music engine by maxrave-dev and contributors. Native Glyphix integration modifications are provided under GPL-3.0-only. Original Glyphix source retains its MIT notice.")
+                    TextButton(onClick = { expandedSimp = !expandedSimp }) {
+                        Text(if (expandedSimp) "Hide GPL-3.0 licence" else "Read GPL-3.0 licence")
+                    }
+                    if (expandedSimp) Text(simpMusicLicense, style = MaterialTheme.typography.bodySmall)
                 }
                 Spacer(Modifier.height(16.dp))
             }

@@ -1,4 +1,30 @@
 {
-  "simpmusic": {"url": "https://github.com/maxrave-dev/SimpMusic.git", "commit": "d5842c65cddbe7522553a1d1ff1fabf52d3be7bc"},
-  "core": {"url": "https://github.com/maxrave-dev/core.git", "commit": "2894e549763b8a68225b4456d3290f3227bdbb01"}
+  "simpmusic": {
+    "url": "https://github.com/maxrave-dev/SimpMusic.git",
+    "commit": "d5842c65cddbe7522553a1d1ff1fabf52d3be7bc"
+  },
+  "core": {
+    "url": "https://github.com/maxrave-dev/core.git",
+    "commit": "2894e549763b8a68225b4456d3290f3227bdbb01"
+  },
+  "jusplayer": {
+    "url": "https://github.com/shubh72010/Greeny-Goblins.git",
+    "commit": "a955934f95d29f94c2549da5d027b0b42dfc5ad4"
+  },
+  "jusplayer_core": {
+    "url": "https://github.com/rukamori/core.git",
+    "commit": "215b098f97e348044695b342c025d46aab0ee296"
+  },
+  "jusplayer_lyrics": {
+    "url": "https://github.com/rukamori/lyrics.git",
+    "commit": "68a782aeec9bf552118448499bdb9ad9dbe36878"
+  },
+  "jusplayer_moriextractor": {
+    "url": "https://github.com/rukamori/moriextractor.git",
+    "commit": "95aea6a48618b3a0c618ff6b30c63ef705cf8253"
+  },
+  "jusplayer_morideobfuscator": {
+    "url": "https://github.com/rukamori/morideobfuscator.git",
+    "commit": "7491cd5f0e323accd57ac3c8ba66e866c6fb033c"
+  }
 }

@@ -4,6 +4,8 @@ plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.plugin.compose'
     id 'com.google.gms.google-services'
+    id 'com.google.dagger.hilt.android'
+    id 'com.google.devtools.ksp'
 }
 
 android {
@@ -15,8 +17,14 @@ android {
         applicationId "com.glyphix.app"
         minSdk 26
         targetSdk 34
-        versionCode 2
-        versionName '1.0-beta.3'
+        versionCode 10
+        versionName '1.0.0-rc.1'
+    }
+
+    sourceSets {
+        main {
+            java.srcDir 'src/standalone/java'
+        }
     }
 
     signingConfigs {
@@ -85,11 +93,17 @@ dependencies {
     // M3 1.5 alpha line: needed for the expressive floating toolbar used in the bottom bar.
     implementation 'androidx.compose.material3:material3:1.5.0-alpha23'
 
-    // Firebase
+    // Firebase & Google Sign-In
+    implementation 'com.google.dagger:hilt-android:2.60.1'
+    ksp 'com.google.dagger:hilt-android-compiler:2.60.1'
+    ksp 'org.jetbrains.kotlin:kotlin-metadata-jvm:2.4.20'
     implementation platform('com.google.firebase:firebase-bom:34.15.0')
     implementation 'com.google.firebase:firebase-analytics'
     implementation 'com.google.firebase:firebase-database'
     implementation 'com.google.android.gms:play-services-auth:21.6.0'
+    implementation 'androidx.credentials:credentials:1.5.0'
+    implementation 'androidx.credentials:credentials-play-services-auth:1.5.0'
+    implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0'
     implementation 'com.google.firebase:firebase-auth'
 

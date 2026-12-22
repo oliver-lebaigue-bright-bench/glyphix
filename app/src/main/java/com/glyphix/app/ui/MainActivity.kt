@@ -68,7 +68,16 @@ import kotlin.math.pow
 import kotlin.time.Duration.Companion.milliseconds
 import androidx.core.net.toUri
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import dagger.hilt.android.AndroidEntryPoint
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     private val viewModel: MainViewModel by viewModels()
 
@@ -198,16 +207,55 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchGoogleSignIn() {
-        try {
-            val webClientId = try {
-                getString(R.string.default_web_client_id)
-            } catch (_: Exception) {
-                ""
-            }.trim()
-            if (webClientId.isEmpty()) {
-                Toast.makeText(this, "Web Client ID is missing!", Toast.LENGTH_LONG).show()
-                return
+        val webClientId = try {
+            getString(R.string.default_web_client_id)
+        } catch (_: Exception) {
+            ""
+        }.trim()
+        if (webClientId.isEmpty()) {
+            Toast.makeText(this, "Web Client ID is missing!", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        // Primary: Modern Android Credential Manager Google Sign-In sheet
+        lifecycleScope.launch {
+            try {
+                val credentialManager = CredentialManager.create(this@MainActivity)
+                val googleIdOption = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setServerClientId(webClientId)
+                    .setAutoSelectEnabled(false)
+                    .build()
+                val request = GetCredentialRequest.Builder()
+                    .addCredentialOption(googleIdOption)
+                    .build()
+                val result = credentialManager.getCredential(
+                    request = request,
+                    context = this@MainActivity
+                )
+                val cred = result.credential
+                if (cred is CustomCredential && cred.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                    val googleToken = GoogleIdTokenCredential.createFrom(cred.data)
+                    val firebaseCred = GoogleAuthProvider.getCredential(googleToken.idToken, null)
+                    viewModel.linkWithCredential(firebaseCred)
+                    return@launch
+                }
+            } catch (_: GetCredentialCancellationException) {
+                return@launch
+            } catch (e: GetCredentialException) {
+                Log.w("MainActivity", "Credential Manager Google Sign-In unavailable (${e.type}), falling back to Play Services", e)
+            } catch (e: Exception) {
+                Log.w("MainActivity", "Credential Manager sign-in error, falling back to Play Services", e)
             }
+
+            // Fallback: Classic GoogleSignInClient flow for devices without Credential Manager providers
+            launchLegacyGoogleSignIn(webClientId)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun launchLegacyGoogleSignIn(webClientId: String) {
+        try {
             val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
                 .requestIdToken(webClientId)
                 .requestEmail()
@@ -830,17 +878,38 @@ internal fun GlyphixApp(
                         )
                     }
                     Tab.Music -> {
-                        Column(Modifier.fillMaxSize().padding(bottom = 100.dp)) {
+                        Column(
+                            Modifier
+                                .fillMaxSize()
+                                .padding(top = pagePadding.calculateTopPadding(), bottom = 100.dp)
+                        ) {
                             val musicSource = AudioCaptureService.CaptureSource.SIMPMUSIC
-                            androidx.compose.material3.FilterChip(
-                                selected = isRunning && captureSource == musicSource,
-                                onClick = {
-                                    if (isRunning && captureSource == musicSource) onToggleVisualizer()
-                                    else onSwitchCaptureSource(musicSource)
-                                },
-                                label = { Text("Visualise built-in music") },
-                                modifier = Modifier.padding(horizontal = 16.dp)
-                            )
+                            val musicSynced = isRunning && captureSource == musicSource
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                androidx.compose.material3.FilterChip(
+                                    selected = musicSynced,
+                                    onClick = {
+                                        if (musicSynced) {
+                                            onToggleVisualizer()
+                                        } else {
+                                            onSwitchCaptureSource(musicSource)
+                                            if (!isRunning) onToggleVisualizer()
+                                        }
+                                    },
+                                    label = { Text(if (musicSynced) "Glyphs Synced" else "Sync Glyphs") },
+                                )
+                                Spacer(Modifier.weight(1f))
+                                androidx.compose.material3.AssistChip(
+                                    onClick = { com.glyphix.app.music.MusicIntegration.feature?.openYouTubeMusicLogin() },
+                                    label = { Text("YT Music Login") },
+                                )
+                            }
                             com.glyphix.app.music.MusicIntegration.feature?.Screen(Modifier.weight(1f))
                         }
                     }

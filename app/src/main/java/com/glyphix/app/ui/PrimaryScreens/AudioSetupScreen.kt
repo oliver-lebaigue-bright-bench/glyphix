@@ -282,6 +282,7 @@ fun AudioScreen(
         // ── Status hero: what is selected, and the numbers that matter ──
         val heroTrack = spotifyPlaybackState?.item
         val sourceLabel = when (captureSource) {
+            AudioCaptureService.CaptureSource.SIMPMUSIC -> "Built-in Music"
             AudioCaptureService.CaptureSource.SMART -> "Smart Source"
             AudioCaptureService.CaptureSource.INTERNAL -> "Media Projection"
             AudioCaptureService.CaptureSource.MIC -> "Microphone"

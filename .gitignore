@@ -19,3 +19,6 @@ app/release/
 # Reproducible native music dependency worktree
 .simpmusic-build/
 .simpmusic-prepare-*/
+
+# Local release-candidate APK outputs
+dist/

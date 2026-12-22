@@ -575,7 +575,7 @@ fun SpeedDialFabMenu(
             list.add(Triple("Stop Visualizer", Icons.Rounded.Stop, AudioCaptureService.CaptureSource.INTERNAL))
         }
         if (com.glyphix.app.music.MusicIntegration.available) {
-            list.add(Triple("Built-in music", Icons.Default.MusicNote, AudioCaptureService.CaptureSource.SIMPMUSIC))
+            list.add(Triple("Built-in Music", Icons.Rounded.LibraryMusic, AudioCaptureService.CaptureSource.SIMPMUSIC))
         }
         list.addAll(listOf(
             Triple("Smart Source", Icons.Rounded.StarOutline, AudioCaptureService.CaptureSource.SMART),

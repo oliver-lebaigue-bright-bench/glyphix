@@ -25,6 +25,7 @@ def prepare_android_extras(source: Path, host: Path):
             if 'actionStartActivity<MainActivity>()' in text:
                 if 'import android.content.Intent\n' not in text:
                     text = text.replace('import android.content.Context\n', 'import android.content.Context\nimport android.content.Intent\n')
+                text = text.replace('import androidx.glance.action.actionStartActivity', 'import androidx.glance.appwidget.action.actionStartActivity')
                 text = text.replace('actionStartActivity<MainActivity>()',
                     'actionStartActivity(Intent(context, MainActivity::class.java).setAction("androidx.car.app.media.action.SHOW_MEDIA_PLAYBACK"))')
             # Keep Glyphix backup retention separate from another installed SimpMusic app.

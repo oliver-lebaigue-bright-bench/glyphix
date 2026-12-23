@@ -23,13 +23,13 @@ cp "dist/${RID}/publish/GlyphixDesktopCompanion" "${BUNDLE_DIR}/Contents/MacOS/G
 for dylib in "dist/${RID}/publish/"*.dylib; do
     [ -f "$dylib" ] && cp "$dylib" "${BUNDLE_DIR}/Contents/MacOS/"
 done
-if [ -f "NativeAudio/glyphix_mac_audio.swift" ] && command -v swiftc >/dev/null 2>&1; then
+if [ -f "NativeAudio/glyphix_mac_audio_lib.swift" ] && command -v swiftc >/dev/null 2>&1; then
     SWIFT_ARCH=$([ "${RID}" = "osx-x64" ] && echo "x86_64" || echo "arm64")
-    swiftc -O -target "${SWIFT_ARCH}-apple-macosx14.2" \
+    swiftc -O -emit-library -target "${SWIFT_ARCH}-apple-macosx14.2" \
+        -Xlinker -install_name -Xlinker @rpath/libGlyphixMacAudio.dylib \
         -framework Foundation -framework CoreAudio \
-        "NativeAudio/glyphix_mac_audio.swift" \
-        -o "${BUNDLE_DIR}/Contents/MacOS/glyphix-mac-audio"
-    chmod +x "${BUNDLE_DIR}/Contents/MacOS/glyphix-mac-audio"
+        "NativeAudio/glyphix_mac_audio_lib.swift" \
+        -o "${BUNDLE_DIR}/Contents/MacOS/libGlyphixMacAudio.dylib"
 fi
 chmod +x "${BUNDLE_DIR}/Contents/MacOS/GlyphixDesktopCompanion"
 cp Assets/app_icon.png "${BUNDLE_DIR}/Contents/Resources/app_icon.png"

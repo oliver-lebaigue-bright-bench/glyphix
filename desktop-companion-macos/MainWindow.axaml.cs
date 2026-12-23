@@ -1194,7 +1194,7 @@ namespace GlyphixDesktopCompanion
             UpdateStatusPillVisualState();
 
             string? foundIp = null;
-            try { foundIp = await _networkEngine.DiscoverPhoneAsync(_discoveryCts.Token); }
+            try { foundIp = await _networkEngine.DiscoverPhoneAsync(_discoveryCts.Token, PhoneIpEntry.Text); }
             catch (OperationCanceledException) { EnqueueLog("Discovery cancelled."); }
             finally
             {
@@ -1964,7 +1964,36 @@ namespace GlyphixDesktopCompanion
             _toastHideUtc = DateTime.UtcNow.AddSeconds(4.0);
         }
 
-        private void EnqueueLog(string msg) => _logQueue.Enqueue($"[{DateTime.Now:HH:mm:ss}] {msg}\n");
+        private static readonly string DiagLogPath = System.IO.Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "Glyphix",
+            "desktop-companion.log");
+        private static readonly object DiagLogLock = new();
+        private static bool _diagLogReset;
+
+        private void EnqueueLog(string msg)
+        {
+            string line = $"[{DateTime.Now:HH:mm:ss}] {msg}\n";
+            _logQueue.Enqueue(line);
+            try
+            {
+                lock (DiagLogLock)
+                {
+                    string? dir = System.IO.Path.GetDirectoryName(DiagLogPath);
+                    if (!string.IsNullOrEmpty(dir)) System.IO.Directory.CreateDirectory(dir);
+                    if (!_diagLogReset)
+                    {
+                        _diagLogReset = true;
+                        System.IO.File.WriteAllText(DiagLogPath, line);
+                    }
+                    else
+                    {
+                        System.IO.File.AppendAllText(DiagLogPath, line);
+                    }
+                }
+            }
+            catch { }
+        }
 
         private void SaveSettings()
         {

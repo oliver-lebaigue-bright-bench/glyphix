@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -64,6 +66,33 @@ namespace GlyphixDesktopCompanion
         private Process? _captureProc;
         private CancellationTokenSource? _captureCts;
 
+        private bool _inProcessActive;
+        private NativePcmCallback? _pinnedPcmCb;
+        private NativeLogCallback? _pinnedLogCb;
+        private long _captureChunksCount;
+        private int _capturePeakInt16;
+        private long _lastCaptureDiagUtcTicks;
+        private bool _silenceHintLogged;
+        private string _activeDeviceSpec = "";
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void NativePcmCallback(IntPtr data, int byteLength);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void NativeLogCallback(IntPtr utf8Message);
+
+        [DllImport("libGlyphixMacAudio", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int glyphix_audio_list_devices(byte[] outBuf, int bufLen);
+
+        [DllImport("libGlyphixMacAudio", CallingConvention = CallingConvention.Cdecl)]
+        private static extern int glyphix_audio_start(
+            [MarshalAs(UnmanagedType.LPUTF8Str)] string deviceSpec,
+            NativePcmCallback pcmCb,
+            NativeLogCallback logCb);
+
+        [DllImport("libGlyphixMacAudio", CallingConvention = CallingConvention.Cdecl)]
+        private static extern void glyphix_audio_stop();
+
         private volatile float _sensitivity = 1.0f;
         private volatile float _decayRate = 0.82f;
         private long _lastAnalysisTicks;
@@ -110,6 +139,42 @@ namespace GlyphixDesktopCompanion
             ResetDsp(TargetSampleRate);
 
             string deviceSpec = string.IsNullOrWhiteSpace(device?.Id) ? "system" : device.Id;
+            _activeDeviceSpec = deviceSpec;
+            _captureChunksCount = 0;
+            _capturePeakInt16 = 0;
+            _lastCaptureDiagUtcTicks = DateTime.UtcNow.Ticks;
+            _silenceHintLogged = false;
+
+            // Preferred path: in-process native CoreAudio dylib (proper macOS TCC attribution to .app bundle)
+            if (OperatingSystem.IsMacOS() && HasInProcessAudioDylib())
+            {
+                try
+                {
+                    _pinnedPcmCb = OnNativePcmData;
+                    _pinnedLogCb = ptr =>
+                    {
+                        string? msg = Marshal.PtrToStringUTF8(ptr);
+                        if (!string.IsNullOrWhiteSpace(msg)) OnLog?.Invoke($"Audio: {msg}");
+                    };
+                    int rc = glyphix_audio_start(deviceSpec, _pinnedPcmCb, _pinnedLogCb);
+                    if (rc == 0)
+                    {
+                        _inProcessActive = true;
+                        OnLog?.Invoke($"Audio: In-process macOS CoreAudio capture started on '{device?.FriendlyName ?? "Mac System Audio"}' ({TargetSampleRate} Hz mono).");
+                        return true;
+                    }
+                    OnLog?.Invoke($"Audio: In-process CoreAudio start returned status {rc}; trying fallback.");
+                    _pinnedPcmCb = null;
+                    _pinnedLogCb = null;
+                }
+                catch (Exception ex)
+                {
+                    OnLog?.Invoke($"Audio: In-process CoreAudio error ({ex.Message}); trying fallback.");
+                    _pinnedPcmCb = null;
+                    _pinnedLogCb = null;
+                }
+            }
+
             string? nativeHelper = FindNativeAudioHelper();
             string? ffmpeg = FindMacBinary("ffmpeg");
             string? rec = FindMacBinary("rec");
@@ -232,8 +297,58 @@ namespace GlyphixDesktopCompanion
             }
         }
 
+        private void OnNativePcmData(IntPtr dataPtr, int byteLength)
+        {
+            if (!_inProcessActive || dataPtr == IntPtr.Zero || byteLength <= 0) return;
+
+            byte[] packet = new byte[byteLength];
+            Marshal.Copy(dataPtr, packet, 0, byteLength);
+
+            int peak = 0;
+            int sampleCount = byteLength / 2;
+            for (int i = 0; i < sampleCount; i++)
+            {
+                short s = (short)(packet[i * 2] | (packet[i * 2 + 1] << 8));
+                int a = s == short.MinValue ? 32767 : Math.Abs((int)s);
+                if (a > peak) peak = a;
+            }
+
+            long count = Interlocked.Increment(ref _captureChunksCount);
+            int curMax;
+            do
+            {
+                curMax = _capturePeakInt16;
+                if (peak <= curMax) break;
+            } while (Interlocked.CompareExchange(ref _capturePeakInt16, peak, curMax) != curMax);
+
+            long nowTicks = DateTime.UtcNow.Ticks;
+            if (nowTicks - _lastCaptureDiagUtcTicks >= TimeSpan.FromSeconds(4).Ticks)
+            {
+                _lastCaptureDiagUtcTicks = nowTicks;
+                int windowPeak = Interlocked.Exchange(ref _capturePeakInt16, 0);
+                float peakNorm = windowPeak / 32768f;
+                OnLog?.Invoke($"Audio: Captured {count} chunks @ {TargetSampleRate} Hz (recent peak={peakNorm:0.000}).");
+                if (windowPeak == 0 && _activeDeviceSpec == "system" && !_silenceHintLogged)
+                {
+                    _silenceHintLogged = true;
+                    OnLog?.Invoke("Audio: System tap is currently silent (peak=0.000). Play audio on Mac and verify 'Glyphix Desktop Companion' is enabled under System Settings -> Privacy & Security -> Screen & System Audio Recording -> System Audio Recording Only.");
+                }
+            }
+
+            var chunkHandler = OnPcmChunkReady;
+            chunkHandler?.Invoke(packet);
+            ProcessIncomingPcm16(packet, byteLength, TargetSampleRate);
+        }
+
         public void Stop()
         {
+            if (_inProcessActive)
+            {
+                _inProcessActive = false;
+                try { glyphix_audio_stop(); } catch { }
+                _pinnedPcmCb = null;
+                _pinnedLogCb = null;
+            }
             try { _captureCts?.Cancel(); } catch { }
             var proc = _captureProc;
             _captureProc = null;
@@ -336,6 +451,36 @@ namespace GlyphixDesktopCompanion
         public static List<AudioDeviceInfo> GetOutputDevices()
         {
             var result = new List<AudioDeviceInfo>();
+            if (OperatingSystem.IsMacOS() && HasInProcessAudioDylib())
+            {
+                try
+                {
+                    byte[] buf = new byte[16384];
+                    int written = glyphix_audio_list_devices(buf, buf.Length);
+                    if (written > 0)
+                    {
+                        string text = Encoding.UTF8.GetString(buf, 0, written);
+                        foreach (string rawLine in text.Split('\n'))
+                        {
+                            string line = rawLine.Trim();
+                            if (string.IsNullOrEmpty(line)) continue;
+                            string[] parts = line.Split('|');
+                            if (parts.Length >= 3)
+                            {
+                                string id = parts[0].Trim();
+                                string name = parts[1].Trim();
+                                bool isDefault = parts[2].Trim() == "1";
+                                if (!string.IsNullOrEmpty(id) && !string.IsNullOrEmpty(name))
+                                    result.Add(new AudioDeviceInfo(id, name, isDefault));
+                            }
+                        }
+                        if (result.Count > 0)
+                            return result.OrderByDescending(d => d.Id == "system").ThenByDescending(d => d.IsDefault).ToList();
+                    }
+                }
+                catch { }
+            }
+
             string? nativeHelper = FindNativeAudioHelper();
             if (nativeHelper != null && OperatingSystem.IsMacOS())
             {
@@ -417,6 +562,21 @@ namespace GlyphixDesktopCompanion
                 return output;
             }
             catch { return string.Empty; }
+        }
+
+        private static bool HasInProcessAudioDylib()
+        {
+            string? procDir = Path.GetDirectoryName(Environment.ProcessPath);
+            string[] candidates =
+            {
+                procDir != null ? Path.Combine(procDir, "libGlyphixMacAudio.dylib") : string.Empty,
+                Path.Combine(AppContext.BaseDirectory, "libGlyphixMacAudio.dylib"),
+            };
+            foreach (string c in candidates)
+            {
+                if (!string.IsNullOrEmpty(c) && File.Exists(c)) return true;
+            }
+            return false;
         }
 
         private static string? FindNativeAudioHelper()

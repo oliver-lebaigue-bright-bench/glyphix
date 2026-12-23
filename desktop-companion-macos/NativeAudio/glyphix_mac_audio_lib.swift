@@ -64,6 +64,21 @@ private func getAllAudioDevices() -> [AudioObjectID] {
     return ids
 }
 
+private func getDefaultOutputDeviceUID() -> String? {
+    var addr = AudioObjectPropertyAddress(
+        mSelector: kAudioHardwarePropertyDefaultSystemOutputDevice,
+        mScope: kAudioObjectPropertyScopeGlobal,
+        mElement: kAudioObjectPropertyElementMain
+    )
+    var devID = AudioObjectID(kAudioObjectUnknown)
+    var size = UInt32(MemoryLayout<AudioObjectID>.size)
+    if AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &devID) != noErr || devID == kAudioObjectUnknown {
+        addr.mSelector = kAudioHardwarePropertyDefaultOutputDevice
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &addr, 0, nil, &size, &devID) == noErr else { return nil }
+    }
+    return getStringProperty(devID, selector: kAudioDevicePropertyDeviceUID)
+}
+
 private func getDefaultInputDeviceID() -> AudioObjectID {
     var addr = AudioObjectPropertyAddress(
         mSelector: kAudioHardwarePropertyDefaultInputDevice,
@@ -119,13 +134,33 @@ private func extractMonoFloat(from inputData: UnsafePointer<AudioBufferList>) ->
     return mono
 }
 
+private func coreAudioIOProc(
+    _ inDevice: AudioObjectID,
+    _ inNow: UnsafePointer<AudioTimeStamp>,
+    _ inInputData: UnsafePointer<AudioBufferList>,
+    _ inInputTime: UnsafePointer<AudioTimeStamp>,
+    _ outOutputData: UnsafeMutablePointer<AudioBufferList>,
+    _ inOutputTime: UnsafePointer<AudioTimeStamp>,
+    _ inClientData: UnsafeMutableRawPointer?
+) -> OSStatus {
+    guard let clientData = inClientData else { return noErr }
+    let session = Unmanaged<CaptureSession>.fromOpaque(clientData).takeUnretainedValue()
+    let mono = extractMonoFloat(from: inInputData)
+    if !mono.isEmpty {
+        session.pushSamples(mono)
+    }
+    return noErr
+}
+
 private final class CaptureSession {
     private let lock = NSLock()
     private var deviceID = AudioObjectID(kAudioObjectUnknown)
     private var ioProcID: AudioDeviceIOProcID?
     private var aggDeviceID = AudioObjectID(kAudioObjectUnknown)
     private var tapID = AudioObjectID(kAudioObjectUnknown)
+    private var retainedTapDesc: AnyObject?
     private var pcmCallback: GlyphixPcmCallback?
+    private var sampleRate: Double = 48000.0
     private var accum = [Int16]()
     private var resamplePos: Double = 0.0
     private var lastSample: Float = 0.0
@@ -143,6 +178,7 @@ private final class CaptureSession {
         ioProcID = nil
         aggDeviceID = AudioObjectID(kAudioObjectUnknown)
         tapID = AudioObjectID(kAudioObjectUnknown)
+        retainedTapDesc = nil
         pcmCallback = nil
         accum.removeAll(keepingCapacity: false)
         resamplePos = 0.0
@@ -186,7 +222,7 @@ private final class CaptureSession {
                 return Int32(tapStatus)
             }
 
-            let aggDict: [String: Any] = [
+            var aggDict: [String: Any] = [
                 kAudioAggregateDeviceNameKey: "Glyphix System Tap Aggregate",
                 kAudioAggregateDeviceUIDKey: "com.glyphix.tap.\(UUID().uuidString)",
                 kAudioAggregateDeviceIsPrivateKey: true,
@@ -199,12 +235,23 @@ private final class CaptureSession {
                     ]
                 ]
             ]
+            if let outUID = getDefaultOutputDeviceUID() {
+                aggDict[kAudioAggregateDeviceMainSubDeviceKey] = outUID
+                aggDict[kAudioAggregateDeviceClockDeviceKey] = outUID
+                aggDict[kAudioAggregateDeviceSubDeviceListKey] = [
+                    [kAudioSubDeviceUIDKey: outUID]
+                ]
+            }
             let aggStatus = AudioHardwareCreateAggregateDevice(aggDict as CFDictionary, &createdAgg)
             guard aggStatus == noErr, createdAgg != kAudioObjectUnknown else {
                 emitLog(logCb, "AudioHardwareCreateAggregateDevice failed (OSStatus \(aggStatus)).")
                 AudioHardwareDestroyProcessTap(createdTap)
                 return Int32(aggStatus)
             }
+
+            lock.lock()
+            self.retainedTapDesc = tapDesc
+            lock.unlock()
 
             var fmt = AudioStreamBasicDescription()
             var fmtSize = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
@@ -245,6 +292,7 @@ private final class CaptureSession {
         self.aggDeviceID = createdAgg
         self.tapID = createdTap
         self.pcmCallback = pcmCb
+        self.sampleRate = sampleRate
         self.accum.removeAll(keepingCapacity: true)
         self.accum.reserveCapacity(OUT_CHUNK_SAMPLES * 4)
         self.resamplePos = 0.0
@@ -253,13 +301,8 @@ private final class CaptureSession {
         lock.unlock()
 
         var procID: AudioDeviceIOProcID?
-        let createStatus = AudioDeviceCreateIOProcIDWithBlock(&procID, targetDev, nil) { [weak self] _, inInputData, _, _, _ in
-            guard let self = self else { return }
-            let mono = extractMonoFloat(from: inInputData)
-            if !mono.isEmpty {
-                self.pushSamples(mono, sampleRate: sampleRate)
-            }
-        }
+        let selfPtr = Unmanaged.passUnretained(self).toOpaque()
+        let createStatus = AudioDeviceCreateIOProcID(targetDev, coreAudioIOProc, selfPtr, &procID)
         guard createStatus == noErr, let validProc = procID else {
             emitLog(logCb, "AudioDeviceCreateIOProcID failed (OSStatus \(createStatus)).")
             stop()
@@ -279,12 +322,13 @@ private final class CaptureSession {
         return 0
     }
 
-    private func pushSamples(_ samples: [Float], sampleRate: Double) {
+    fileprivate func pushSamples(_ samples: [Float]) {
         lock.lock()
         guard active, let cb = pcmCallback else {
             lock.unlock()
             return
         }
+        let sampleRate = self.sampleRate
 
         if abs(sampleRate - TARGET_RATE) < 1.0 {
             for s in samples {

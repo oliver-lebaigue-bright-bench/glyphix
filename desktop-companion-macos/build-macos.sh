@@ -20,8 +20,12 @@ mkdir -p "${BUNDLE_DIR}/Contents/MacOS" "${BUNDLE_DIR}/Contents/Resources"
 
 cp Info.plist "${BUNDLE_DIR}/Contents/Info.plist"
 cp "dist/${RID}/publish/GlyphixDesktopCompanion" "${BUNDLE_DIR}/Contents/MacOS/GlyphixDesktopCompanion"
+for dylib in "dist/${RID}/publish/"*.dylib; do
+    [ -f "$dylib" ] && cp "$dylib" "${BUNDLE_DIR}/Contents/MacOS/"
+done
 chmod +x "${BUNDLE_DIR}/Contents/MacOS/GlyphixDesktopCompanion"
 cp Assets/app_icon.png "${BUNDLE_DIR}/Contents/Resources/app_icon.png"
+codesign --force --deep --sign - "${BUNDLE_DIR}" 2>/dev/null || true
 
 echo ""
 echo "App bundle created -> ${BUNDLE_DIR}"

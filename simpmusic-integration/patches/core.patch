@@ -25,7 +25,9 @@ index 0000000..69ffc94
 +        else AudioProcessor.AudioFormat.NOT_SET
 +
 +    override fun queueInput(input: ByteBuffer) {
++        if (!input.hasRemaining()) return
 +        val output = replaceOutputBuffer(input.remaining())
++        if (output === input) return
 +        output.put(input).flip()
 +        val listener = GlyphixPcmBridge.sink ?: return
 +        val copy = output.asReadOnlyBuffer()

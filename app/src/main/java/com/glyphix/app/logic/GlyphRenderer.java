@@ -10,14 +10,15 @@ import java.util.Arrays;
  */
 public class GlyphRenderer {
 
-    private static final int MAX_BRIGHTNESS = 4500;
-    private static final float PEAK_FALLOFF = 0.998f;
+    // Nothing Ketchum SDK hardware brightness range is 0..4095.
+    public static final int MAX_BRIGHTNESS = 4095;
+    private static final float PEAK_FALLOFF = 0.996f;
     private static final float EPSILON = 0.000001f;
     private static final float SILENCE_THRESHOLD = 0.0005f;
     private static final long BREATH_DELAY_MS = 2500L;
 
     private float mGamma;
-    private float mSpectrumGain = 4f;
+    private float mSpectrumGain = 2.0f;
     private int mMaxBrightness = MAX_BRIGHTNESS;
     private boolean mIdleBreathingEnabled;
     private boolean mStrobeEnabled = false;
@@ -59,12 +60,12 @@ public class GlyphRenderer {
     }
 
     public void setGamma(float gamma) {
-        mGamma = gamma;
+        mGamma = Math.max(0.2f, Math.min(5.0f, gamma));
         mLastHash = Integer.MIN_VALUE; // Force redraw with new gamma
     }
 
     public void setSpectrumGain(float gain) {
-        mSpectrumGain = gain;
+        mSpectrumGain = Math.max(0.25f, Math.min(12.0f, gain));
         mLastHash = Integer.MIN_VALUE;
     }
 
@@ -91,12 +92,14 @@ public class GlyphRenderer {
             mPresetTransitionStartMs = 0L;
             mLastPresetKey = "";
         } else {
+            int hardwareCount = DeviceProfile.getLedCount(mDeviceType);
+            int targetCount = Math.max(config.zones.length, hardwareCount);
             if (mCurrentLightState.length > 0 && mLastPresetKey != null && !mLastPresetKey.isEmpty() && !mLastPresetKey.equals(config.presetKey)) {
                 mPrevPresetLightState = Arrays.copyOf(mCurrentLightState, mCurrentLightState.length);
                 mPresetTransitionStartMs = android.os.SystemClock.elapsedRealtime();
             }
             mLastPresetKey = config.presetKey;
-            mCurrentLightState = new float[config.zones.length];
+            mCurrentLightState = new float[targetCount];
             mZonePeaks = new float[config.zones.length];
             Arrays.fill(mZonePeaks, EPSILON);
             mDecayedFrequencyState = new float[config.uniqueRanges.length];
@@ -108,6 +111,7 @@ public class GlyphRenderer {
     }
 
     private float[] mNextStateBuffer = new float[0];
+    private float[] mZoneStateBuffer = new float[0];
     private float[] mDecayedFreqBuffer = new float[0];
     private int[] mFrameColorsBuffer = new int[0];
 
@@ -118,24 +122,30 @@ public class GlyphRenderer {
 
         try {
             int hardwareCount = DeviceProfile.getLedCount(mDeviceType);
-            int zoneCount = Math.max(config.zones.length, hardwareCount);
+            int outputCount = hardwareCount > 0 ? hardwareCount : config.zones.length;
+            if (outputCount <= 0) {
+                return new int[0];
+            }
 
-            ensureStateArrays(zoneCount, config.uniqueRanges.length);
+            ensureStateArrays(outputCount, config.zones.length, config.uniqueRanges.length);
 
             // Reuse buffers
-            if (mNextStateBuffer.length != zoneCount) {
-                mNextStateBuffer = new float[zoneCount];
+            if (mNextStateBuffer.length != outputCount) {
+                mNextStateBuffer = new float[outputCount];
             }
-            if (mDecayedFreqBuffer.length != uniqueMagnitudes.length) {
-                mDecayedFreqBuffer = new float[uniqueMagnitudes.length];
+            if (mZoneStateBuffer.length != config.zones.length) {
+                mZoneStateBuffer = new float[config.zones.length];
             }
-            if (mFrameColorsBuffer.length != zoneCount) {
-                mFrameColorsBuffer = new int[zoneCount];
+            if (mDecayedFreqBuffer.length != config.uniqueRanges.length) {
+                mDecayedFreqBuffer = new float[config.uniqueRanges.length];
+            }
+            if (mFrameColorsBuffer.length != outputCount) {
+                mFrameColorsBuffer = new int[outputCount];
             }
 
-            computeNextLightState(uniqueMagnitudes, config, zoneCount, mNextStateBuffer);
+            computeNextLightState(uniqueMagnitudes, config, outputCount, mNextStateBuffer);
 
-            // Apply preset gradient transition exclusively to Battery Percentage Shower and Top Big Addressable Bar
+            // Apply preset gradient transition on addressable bars
             applyPresetGradientTransition(mNextStateBuffer, nowMs);
 
             // Apply gamma to music state FIRST, before idle breathing, so breathing bypasses gamma
@@ -160,7 +170,7 @@ public class GlyphRenderer {
 
             System.arraycopy(mNextStateBuffer, 0, mCurrentLightState, 0, Math.min(mNextStateBuffer.length, mCurrentLightState.length));
 
-            buildFrameColors(mNextStateBuffer, zoneCount, mFrameColorsBuffer);
+            buildFrameColors(mNextStateBuffer, outputCount, mFrameColorsBuffer);
             int frameHash = Arrays.hashCode(mFrameColorsBuffer);
             if (frameHash == mLastHash) {
                 return null; // No change
@@ -178,19 +188,14 @@ public class GlyphRenderer {
         return mCurrentLightState != null ? Arrays.copyOf(mCurrentLightState, mCurrentLightState.length) : new float[0];
     }
 
-    private void computeNextLightState(float[] uniqueMagnitudes, AudioProcessor.VisualizerConfig config, int totalCount, float[] outState) {
+    private void computeNextLightState(float[] uniqueMagnitudes, AudioProcessor.VisualizerConfig config, int outputCount, float[] outState) {
         try {
             computeDecayedFrequencyState(uniqueMagnitudes, config, mDecayedFreqBuffer);
 
-            int zonesToProcess = Math.min(config.zones.length, mZonePeaks.length);
-            for (int i = 0; i < totalCount; i++) {
-                if (i >= zonesToProcess) {
-                    outState[i] = 0f;
-                    continue;
-                }
-
+            int zoneCount = config.zones.length;
+            for (int z = 0; z < zoneCount; z++) {
                 float rawZonePeak = 0f;
-                int[] overlappingRanges = config.zoneToRangeIndices[i];
+                int[] overlappingRanges = config.zoneToRangeIndices[z];
                 if (overlappingRanges != null) {
                     for (int rangeIndex : overlappingRanges) {
                         if (rangeIndex >= 0 && rangeIndex < mDecayedFreqBuffer.length) {
@@ -199,33 +204,102 @@ public class GlyphRenderer {
                     }
                 }
 
-                mZonePeaks[i] = Math.max(rawZonePeak, mZonePeaks[i] * PEAK_FALLOFF);
-                if (mZonePeaks[i] < EPSILON) {
-                    mZonePeaks[i] = EPSILON;
+                mZonePeaks[z] = Math.max(rawZonePeak, mZonePeaks[z] * PEAK_FALLOFF);
+                if (mZonePeaks[z] < EPSILON) {
+                    mZonePeaks[z] = EPSILON;
                 }
 
-                float normalized = rawZonePeak / mZonePeaks[i];
-                float shaped = normalized * normalized;
-                float mapped = applyPercentSlice(shaped, config.zones[i]);
-                outState[i] = mapped < EPSILON ? 0f : mapped;
+                // Combine adaptive peak tracking with direct amplitude so quiet passages stay calm
+                // and strong beats still reach full brightness cleanly.
+                float relative = Math.min(1f, rawZonePeak / mZonePeaks[z]);
+                float absolute = Math.min(1f, rawZonePeak);
+                float blended = relative * Math.min(1f, absolute * 2.5f + 0.35f);
+                float shaped = blended * blended;
+                float mapped = applyPercentSlice(shaped, config.zones[z]);
+                mZoneStateBuffer[z] = mapped < EPSILON ? 0f : Math.min(1f, mapped);
             }
+
+            mapZonesToHardwareChannels(mZoneStateBuffer, zoneCount, outputCount, mDeviceType, outState);
         } catch (Exception e) {
             Log.e("GlyphRenderer", "computeNextLightState failed", e);
         }
     }
 
+    /**
+     * Maps preset zones onto every physical LED channel of the active Nothing device so
+     * compact/custom presets (e.g. 5-zone NP1 or 3-zone NP3a) illuminate all strips instead
+     * of leaving trailing LEDs dark.
+     */
+    static void mapZonesToHardwareChannels(
+            float[] zoneValues,
+            int zoneCount,
+            int outputCount,
+            int deviceType,
+            float[] outState
+    ) {
+        if (zoneCount <= 0 || outputCount <= 0) {
+            Arrays.fill(outState, 0f);
+            return;
+        }
+        if (zoneCount == outputCount) {
+            System.arraycopy(zoneValues, 0, outState, 0, outputCount);
+            return;
+        }
+        // Device-aware semantic expansion for compact presets
+        if ((deviceType == DeviceProfile.DEVICE_NP3A || deviceType == DeviceProfile.DEVICE_NP3APRO)
+                && outputCount == 36 && zoneCount == 3) {
+            // Strip C (large, 0..19) = zone 0, Strip A (medium, 20..30) = zone 1, Strip B (small, 31..35) = zone 2
+            Arrays.fill(outState, 0, 20, zoneValues[0]);
+            Arrays.fill(outState, 20, 31, zoneValues[1]);
+            Arrays.fill(outState, 31, 36, zoneValues[2]);
+            return;
+        }
+        if (deviceType == DeviceProfile.DEVICE_NP1 && outputCount == 15 && zoneCount == 5) {
+            // np1s: [A1, B1, C1_ring, D1_battery, E1_dot] -> hardware [A1=0, B1=1, C1_1..4=2..5, E1=6, D1_1..8=7..14]
+            outState[0] = zoneValues[0];
+            outState[1] = zoneValues[1];
+            Arrays.fill(outState, 2, 6, zoneValues[2]);
+            outState[6] = zoneValues[4];
+            Arrays.fill(outState, 7, 15, zoneValues[3]);
+            return;
+        }
+        if (deviceType == DeviceProfile.DEVICE_NP2A && outputCount == 26 && zoneCount == 3) {
+            // Large arc (0..23) = zone 0, straight medium (24) = zone 1, tiny dot/arc (25) = zone 2
+            Arrays.fill(outState, 0, 24, zoneValues[0]);
+            outState[24] = zoneValues[1];
+            outState[25] = zoneValues[2];
+            return;
+        }
+        if (zoneCount > outputCount) {
+            // Downsample evenly (e.g., 7-zone preset on 6-channel NP4a)
+            for (int i = 0; i < outputCount; i++) {
+                int z = (i * zoneCount) / outputCount;
+                outState[i] = zoneValues[Math.min(z, zoneCount - 1)];
+            }
+            return;
+        }
+        // Generic upsampling across all hardware channels
+        for (int i = 0; i < outputCount; i++) {
+            int z = (i * zoneCount) / outputCount;
+            outState[i] = zoneValues[Math.min(z, zoneCount - 1)];
+        }
+    }
+
     private void computeDecayedFrequencyState(float[] uniqueMagnitudes, AudioProcessor.VisualizerConfig config, float[] outDecayed) {
-        int len = Math.min(uniqueMagnitudes.length, mDecayedFrequencyState.length);
+        int len = mDecayedFrequencyState.length;
         float decay = config.decay;
+        // Apply user sensitivity gain ONCE (not squared). Scale gently around 1.0..8.0 slider.
+        float effectiveGain = Math.max(0.25f, mSpectrumGain * 0.65f);
         for (int i = 0; i < len; i++) {
-            float current = uniqueMagnitudes[i] * mSpectrumGain;
+            float raw = (i < uniqueMagnitudes.length) ? uniqueMagnitudes[i] : 0f;
+            float current = raw * effectiveGain;
             mDecayedFrequencyState[i] = Math.max(mDecayedFrequencyState[i] * decay, current);
             outDecayed[i] = mDecayedFrequencyState[i] < EPSILON ? 0f : mDecayedFrequencyState[i];
         }
     }
 
     private void applyIdleBreathing(float[] nextState, float[] uniqueMagnitudes, long nowMs) {
-        long deltaMs = (mLastFrameMs > 0) ? (nowMs - mLastFrameMs) : 16;
+        long deltaMs = (mLastFrameMs > 0) ? Math.max(1L, Math.min(200L, nowMs - mLastFrameMs)) : 16L;
         mLastFrameMs = nowMs;
 
         boolean isSilent = true;
@@ -250,11 +324,9 @@ public class GlyphRenderer {
 
         // Smooth envelope transition
         if (mBreathingEnvelope < targetEnvelope) {
-            // Fade in slowly (~1.5s)
             mBreathingEnvelope += (float) deltaMs / 2500f;
             if (mBreathingEnvelope > targetEnvelope) mBreathingEnvelope = targetEnvelope;
         } else if (mBreathingEnvelope > targetEnvelope) {
-            // Fade out faster (~300ms) for responsiveness
             mBreathingEnvelope -= (float) deltaMs / 300f;
             if (mBreathingEnvelope < targetEnvelope) mBreathingEnvelope = targetEnvelope;
         }
@@ -263,12 +335,12 @@ public class GlyphRenderer {
             int zoneCount = nextState.length;
             for (int i = 0; i < zoneCount; i++) {
                 float intensity = switch (mIdlePattern) {
-                    case "wave" -> {
+                    case "wave", "sweep" -> {
                         double timeProg = (double) (nowMs % 2000L) / 2000L;
                         float phaseShift = (float) i / zoneCount;
                         yield (float) (0.1 + 0.5 * Math.sin(2.0 * Math.PI * (timeProg - phaseShift)));
                     }
-                    case "scanner" -> {
+                    case "scanner", "circular" -> {
                         double timeProg = (double) (nowMs % 2500L) / 2500L;
                         float scannerPos = (float) (0.5 + 0.5 * Math.sin(2.0 * Math.PI * timeProg));
                         float ledPos = (float) i / zoneCount;
@@ -304,11 +376,6 @@ public class GlyphRenderer {
                         float dist = Math.abs(ledPos - dropPos);
                         yield (float) Math.exp(-dist * dist * 100.0);
                     }
-                    case "pulse" -> {
-                        double timeProg = (double) (nowMs % 3000L) / 3000L;
-                        float phaseShift = (float) i * 0.02f;
-                        yield (float) (0.2 + 0.5 * Math.sin(2.0 * Math.PI * (timeProg + phaseShift) - Math.PI / 2.0));
-                    }
                     default -> {
                         double timeProg = (double) (nowMs % 3000L) / 3000L;
                         float phaseShift = (float) i * 0.02f;
@@ -316,7 +383,7 @@ public class GlyphRenderer {
                     }
                 };
 
-                float breathVal = (0.02f + intensity * 0.48f) * mBreathingEnvelope;
+                float breathVal = (0.02f + Math.max(0f, intensity) * 0.48f) * mBreathingEnvelope;
                 if (nextState[i] < breathVal) {
                     nextState[i] = breathVal;
                 }
@@ -328,9 +395,8 @@ public class GlyphRenderer {
         int count = Math.min(normalizedLightState.length, expectedLength);
         float multiplier = (float) mMaxBrightness;
         for (int i = 0; i < count; i++) {
-            // Gamma is already applied to music state in processFrame, and breathing bypasses it
-            int val = (int) (normalizedLightState[i] * multiplier);
-            outColors[i] = Math.max(0, Math.min(4095, val));
+            int val = (int) (Math.max(0f, Math.min(1f, normalizedLightState[i])) * multiplier);
+            outColors[i] = Math.max(0, Math.min(MAX_BRIGHTNESS, val));
         }
     }
 
@@ -338,17 +404,17 @@ public class GlyphRenderer {
         if (normalizedValue <= 0f) {
             return 0f;
         }
-        return (float) Math.pow(normalizedValue, mGamma);
+        return (float) Math.pow(Math.min(1f, normalizedValue), mGamma);
     }
 
-    private void ensureStateArrays(int zoneCount, int uniqueRangeCount) {
-        if (mCurrentLightState.length == zoneCount
+    private void ensureStateArrays(int outputCount, int zoneCount, int uniqueRangeCount) {
+        if (mCurrentLightState.length == outputCount
                 && mZonePeaks.length == zoneCount
                 && mDecayedFrequencyState.length == uniqueRangeCount) {
             return;
         }
 
-        mCurrentLightState = new float[zoneCount];
+        mCurrentLightState = new float[outputCount];
         mZonePeaks = new float[zoneCount];
         Arrays.fill(mZonePeaks, EPSILON);
         mDecayedFrequencyState = new float[uniqueRangeCount];
@@ -389,32 +455,24 @@ public class GlyphRenderer {
     private void applyDeviceGradientTransition(float[] stateBuffer, float progress) {
         switch (mDeviceType) {
             case DeviceProfile.DEVICE_NP2:
-                // 1. Top Big Addressable Bar (Ring segments 3..18)
                 applySegmentGradient(stateBuffer, 3, 18, progress);
-                // 2. Battery Percentage Shower (vertical segments 25..32)
                 applySegmentGradient(stateBuffer, 25, 32, progress);
                 break;
             case DeviceProfile.DEVICE_NP1:
-                // Top Ring segments (2..5)
                 applySegmentGradient(stateBuffer, 2, 5, progress);
-                // Battery Percentage Shower (7..14)
                 applySegmentGradient(stateBuffer, 7, 14, progress);
                 break;
             case DeviceProfile.DEVICE_NP2A:
-                // Large Addressable Arc (0..23)
                 applySegmentGradient(stateBuffer, 0, 23, progress);
                 break;
             case DeviceProfile.DEVICE_NP3A:
             case DeviceProfile.DEVICE_NP3APRO:
-                // Top Large Addressable Bar (0..19)
                 applySegmentGradient(stateBuffer, 0, 19, progress);
-                // Medium Addressable Strip (20..30)
                 applySegmentGradient(stateBuffer, 20, 30, progress);
-                // Small Addressable Bar / Battery (31..35)
                 applySegmentGradient(stateBuffer, 31, 35, progress);
                 break;
             case DeviceProfile.DEVICE_NP4A:
-                applySegmentGradient(stateBuffer, 0, 6, progress);
+                applySegmentGradient(stateBuffer, 0, 5, progress);
                 break;
             case DeviceProfile.DEVICE_NP4B:
                 applySegmentGradient(stateBuffer, 0, 4, progress);
@@ -432,13 +490,10 @@ public class GlyphRenderer {
             float prevVal = (i < mPrevPresetLightState.length) ? mPrevPresetLightState[i] : 0f;
             float newVal = stateBuffer[i];
 
-            // Calculate gradient position along the addressable bar (0.0 at start to 1.0 at end)
             float segmentFraction = (float) (i - startZone) / (float) Math.max(1, count - 1);
-
-            // Wave progress sweeping across the bar with smoothstep easing
             float waveParam = (progress * 1.5f - segmentFraction * 0.5f);
             float clamped = Math.max(0f, Math.min(1f, waveParam));
-            float smoothT = clamped * clamped * (3f - 2f * clamped); // smoothstep
+            float smoothT = clamped * clamped * (3f - 2f * clamped);
 
             stateBuffer[i] = prevVal * (1f - smoothT) + newVal * smoothT;
         }

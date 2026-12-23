@@ -129,9 +129,9 @@ public class AudioCaptureService extends Service {
 
     private static final String PREFS_NAME = "glyph_visualizer_prefs";
     private static final String APP_PREFS_NAME = "viz_prefs";
-    private static final int MAX_GLYPH_BRIGHTNESS = 4567;
+    private static final int MAX_GLYPH_BRIGHTNESS = 4095;
 
-    private static final String DEFAULT_PRESET_KEY = "np1";
+    private static final String DEFAULT_PRESET_KEY = "np3a";
 
     private static final int SAMPLE_RATE = 44100;
     private int mCurrentSampleRate = SAMPLE_RATE;
@@ -143,6 +143,8 @@ public class AudioCaptureService extends Service {
     private static volatile boolean sIsRunning = false;
     private static final MutableStateFlow<Boolean> sIsRunningFlow = StateFlowKt.MutableStateFlow(false);
     private static final MutableStateFlow<Integer> sNetworkPacketsReceived = StateFlowKt.MutableStateFlow(0);
+    private static final MutableStateFlow<String> sSmartSourceStatus = StateFlowKt.MutableStateFlow("Ready");
+    private static final MutableStateFlow<Boolean> sGlyphHardwareReady = StateFlowKt.MutableStateFlow(false);
     
     public StateFlow<Boolean> isRunningFlow() {
         return sIsRunningFlow;
@@ -150,6 +152,14 @@ public class AudioCaptureService extends Service {
 
     public StateFlow<Integer> networkPacketsReceivedFlow() {
         return sNetworkPacketsReceived;
+    }
+
+    public static StateFlow<String> smartSourceStatusFlow() {
+        return sSmartSourceStatus;
+    }
+
+    public static StateFlow<Boolean> glyphHardwareReadyFlow() {
+        return sGlyphHardwareReady;
     }
 
     private void setRunning(boolean running) {
@@ -215,20 +225,21 @@ public class AudioCaptureService extends Service {
         @Override
         public void onServiceConnected(ComponentName componentName) {
             if (mGM == null) return;
-            Log.d(TAG, "Glyph service connected");
-            registerGlyphManager();
-            try {
-                if (!mSessionOpen) {
-                    mGM.openSession();
-                    mSessionOpen = true;
-                }
-            } catch (Throwable e) {
-                Log.e(TAG, "Failed to open Glyph session", e);
+            Log.i(TAG, "Glyph service connected: " + componentName);
+            mGlyphServiceConnected = true;
+            mGlyphRegistered = registerGlyphManager();
+            sGlyphHardwareReady.setValue(mGlyphRegistered);
+            if (mGlyphRegistered && mMaxBrightness > 0) {
+                openGlyphSessionLocked();
             }
         }
         @Override
         public void onServiceDisconnected(ComponentName componentName) {
+            Log.w(TAG, "Glyph service disconnected");
+            mGlyphServiceConnected = false;
+            mGlyphRegistered = false;
             mSessionOpen = false;
+            sGlyphHardwareReady.setValue(false);
         }
     };
 
@@ -236,41 +247,79 @@ public class AudioCaptureService extends Service {
         @Override
         public void onServiceConnected(ComponentName componentName) {
             if (mGMM == null) return;
-            Log.d(TAG, "Glyph Matrix service connected");
-            registerGlyphMatrixManager();
+            Log.i(TAG, "Glyph Matrix service connected: " + componentName);
+            mMatrixServiceConnected = true;
+            mMatrixRegistered = registerGlyphMatrixManager();
+            sGlyphHardwareReady.setValue(mMatrixRegistered);
         }
         @Override
         public void onServiceDisconnected(ComponentName componentName) {
+            Log.w(TAG, "Glyph Matrix service disconnected");
+            mMatrixServiceConnected = false;
+            mMatrixRegistered = false;
+            sGlyphHardwareReady.setValue(false);
         }
     };
 
-    private void registerGlyphManager() {
-        if (mGM == null || mSelectedDevice == DeviceProfile.DEVICE_UNKNOWN) return;
-        String deviceStr = switch (mSelectedDevice) {
+    private String resolveSdkDeviceString(int device) {
+        String rawModel = Build.MODEL != null ? Build.MODEL.trim().toUpperCase(Locale.ROOT) : "";
+        return switch (device) {
             case DeviceProfile.DEVICE_NP1 -> Glyph.DEVICE_20111;
-            case DeviceProfile.DEVICE_NP2 -> Glyph.DEVICE_22111;
-            case DeviceProfile.DEVICE_NP2A -> Glyph.DEVICE_23111;
+            case DeviceProfile.DEVICE_NP2 -> "AIN065".equals(rawModel) ? Glyph.DEVICE_22111I : Glyph.DEVICE_22111;
+            case DeviceProfile.DEVICE_NP2A -> "A142P".equals(rawModel) ? Glyph.DEVICE_23113 : Glyph.DEVICE_23111;
             case DeviceProfile.DEVICE_NP3A, DeviceProfile.DEVICE_NP3APRO -> Glyph.DEVICE_24111;
             case DeviceProfile.DEVICE_NP4A -> Glyph.DEVICE_25111;
             case DeviceProfile.DEVICE_NP4APRO -> Glyph.DEVICE_25111p;
             case DeviceProfile.DEVICE_NP3 -> Glyph.DEVICE_23112;
             case DeviceProfile.DEVICE_NP4B -> "26111";
-            default -> Glyph.DEVICE_25111;
+            default -> Glyph.DEVICE_24111;
         };
-        try {
-            mGM.register(deviceStr);
-        } catch (RuntimeException error) {
-            Log.e(TAG, "Glyph registration unavailable on this device", error);
-        }
     }
 
-    private void registerGlyphMatrixManager() {
-        if (mGMM == null || mSelectedDevice == DeviceProfile.DEVICE_UNKNOWN) return;
-        if (mSelectedDevice == DeviceProfile.DEVICE_NP3) {
-            mGMM.register(Glyph.DEVICE_23112);
-        } else if (mSelectedDevice == DeviceProfile.DEVICE_NP4APRO) {
-            mGMM.register(Glyph.DEVICE_25111p);
+    private boolean registerGlyphManager() {
+        if (mGM == null || !mGlyphServiceConnected || mSelectedDevice == DeviceProfile.DEVICE_UNKNOWN) return false;
+        String deviceStr = resolveSdkDeviceString(mSelectedDevice);
+        boolean authorized = false;
+        try {
+            authorized = mGM.register(deviceStr);
+            Log.i(TAG, "GlyphManager.register(" + deviceStr + ") -> " + authorized + " (Build.MODEL=" + Build.MODEL + ")");
+            if (!authorized) {
+                // Fallback to 0-arg register() which passes Build.MODEL directly to Nothing's IGlyphService
+                authorized = mGM.register();
+                Log.i(TAG, "GlyphManager.register() fallback -> " + authorized);
+            }
+            if (authorized) {
+                try {
+                    com.nothing.ketchum.GlyphFrame.Builder builder = mGM.getGlyphFrameBuilder();
+                    if (builder != null) {
+                        int[] probe = builder.build().getChannel();
+                        if (probe != null && probe.length > 0) {
+                            mGlyphHardwareChannelCount = probe.length;
+                            Log.i(TAG, "Nothing SDK hardware channel count = " + mGlyphHardwareChannelCount);
+                        }
+                    }
+                } catch (Throwable ignored) {}
+            }
+        } catch (Throwable error) {
+            Log.e(TAG, "Glyph registration unavailable on this device", error);
         }
+        return authorized;
+    }
+
+    private boolean registerGlyphMatrixManager() {
+        if (mGMM == null || !mMatrixServiceConnected || mSelectedDevice == DeviceProfile.DEVICE_UNKNOWN) return false;
+        try {
+            if (mSelectedDevice == DeviceProfile.DEVICE_NP3) {
+                mGMM.register(Glyph.DEVICE_23112);
+                return true;
+            } else if (mSelectedDevice == DeviceProfile.DEVICE_NP4APRO) {
+                mGMM.register(Glyph.DEVICE_25111p);
+                return true;
+            }
+        } catch (Throwable error) {
+            Log.e(TAG, "Glyph Matrix registration failed", error);
+        }
+        return false;
     }
 
     private HandlerThread mWorkerThread;
@@ -279,7 +328,15 @@ public class AudioCaptureService extends Service {
 
     private GlyphManager mGM;
     private GlyphMatrixManager mGMM;
+    private final Object mGlyphLock = new Object();
+    private volatile boolean mGlyphServiceConnected = false;
+    private volatile boolean mGlyphRegistered = false;
+    private volatile boolean mMatrixServiceConnected = false;
+    private volatile boolean mMatrixRegistered = false;
+    private volatile int mGlyphHardwareChannelCount = 0;
     private volatile boolean mSessionOpen = false;
+    private volatile long mLastGlyphErrorLogMs = 0L;
+    private Boolean mLastSmartDbPlayback = null;
 
     private MediaProjection mProjection;
     private AudioRecord mAudioRecord;
@@ -473,16 +530,27 @@ public class AudioCaptureService extends Service {
                 
                 if (mCaptureSource == CaptureSource.SMART && mSmartSource != null && mVisualizerConfig != null) {
                     mSmartSource.tick(mVisualizerConfig, mSelectedDevice);
-                    if (mVisualizer == null && !mSmartSource.isDatabasePlayback()
+                    boolean isDbPlayback = mSmartSource.isDatabasePlayback();
+                    boolean hasLiveAudio = (mVisualizer != null) || mSmartSource.isBuiltInTrackPlaying();
+                    sSmartSourceStatus.setValue(mSmartSource.statusDescription(hasLiveAudio));
+                    if (mVisualizer == null && !isDbPlayback && !mSmartSource.isBuiltInTrackPlaying()
                             && now - mLastSmartSetupMs > 5000
                             && ActivityCompat.checkSelfPermission(AudioCaptureService.this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                         mLastSmartSetupMs = now;
                         mWorkerHandler.post(() -> { if (mCapturing && mCaptureSource == CaptureSource.SMART) setupVisualizerCapture(); });
                     }
-                    // Database playback uses media metadata without audio sampling.
-                    if (mVisualizer != null) {
-                        try { mVisualizer.setEnabled(!mSmartSource.isDatabasePlayback()); }
-                        catch (RuntimeException ignored) {}
+                    // Only toggle Visualizer enabled state on actual mode transitions (never 60x/sec on UI thread!)
+                    if (mVisualizer != null && (mLastSmartDbPlayback == null || mLastSmartDbPlayback != isDbPlayback)) {
+                        mLastSmartDbPlayback = isDbPlayback;
+                        final boolean shouldEnableViz = !isDbPlayback;
+                        if (mWorkerHandler != null) {
+                            mWorkerHandler.post(() -> {
+                                Visualizer viz = mVisualizer;
+                                if (viz != null) {
+                                    try { viz.setEnabled(shouldEnableViz); } catch (RuntimeException ignored) {}
+                                }
+                            });
+                        }
                     }
                 }
                 // Unconditionally dispatch due frames for ALL capture sources
@@ -490,7 +558,7 @@ public class AudioCaptureService extends Service {
                     dispatchDueFrames(mVisualizerPendingFrames); 
                 }
                 
-                if (mCaptureSource == CaptureSource.VIZUALIZER || mCaptureSource == CaptureSource.NETWORK || mCaptureSource == CaptureSource.SPOTIFY || mCaptureSource == CaptureSource.SIMPMUSIC) {
+                if (mCaptureSource == CaptureSource.VIZUALIZER || mCaptureSource == CaptureSource.SMART || mCaptureSource == CaptureSource.NETWORK || mCaptureSource == CaptureSource.SPOTIFY || mCaptureSource == CaptureSource.SIMPMUSIC) {
                     // Only send a silent frame if we haven't sent anything for a while (e.g. 150ms)
                     // This avoids flicker when Visualizer callbacks are slower than 60fps (e.g. 20Hz / 50ms)
                     if (now - mLastSendMs >= 150 && mVisualizerConfig != null) processFrame(new float[0], 0f, mVisualizerConfig, mPresetConfigVersion.get());
@@ -723,10 +791,20 @@ public class AudioCaptureService extends Service {
     public void setDevice(int device) {
         if (mSelectedDevice != device) {
             mSelectedDevice = device;
+            mGlyphHardwareChannelCount = 0;
             if (mGlyphRenderer != null) mGlyphRenderer.setDeviceType(device);
-            if (device != DeviceProfile.DEVICE_UNKNOWN && Build.VERSION.SDK_INT >= 31) ensureGlyphManagerInitialized();
-            registerGlyphManager();
-            registerGlyphMatrixManager();
+            if (device != DeviceProfile.DEVICE_UNKNOWN && Build.VERSION.SDK_INT >= 31) {
+                ensureGlyphManagerInitialized();
+                if (mGlyphServiceConnected) {
+                    mGlyphRegistered = registerGlyphManager();
+                    sGlyphHardwareReady.setValue(mGlyphRegistered);
+                    if (mGlyphRegistered && mMaxBrightness > 0) openGlyphSessionLocked();
+                }
+                if (mMatrixServiceConnected) {
+                    mMatrixRegistered = registerGlyphMatrixManager();
+                    sGlyphHardwareReady.setValue(mMatrixRegistered);
+                }
+            }
             setLatencyCompensationMs(loadLatencyCompensationMs(this, device));
             reloadConfig();
             if (sIsRunning) restartCapture();
@@ -734,18 +812,59 @@ public class AudioCaptureService extends Service {
     }
 
     private void ensureGlyphManagerInitialized() {
-        if (mGM == null && mSelectedDevice != DeviceProfile.DEVICE_UNKNOWN && Build.VERSION.SDK_INT >= 34) {
+        if (mGM == null && mSelectedDevice != DeviceProfile.DEVICE_UNKNOWN
+                && DeviceProfile.getMatrixWidth(mSelectedDevice) == 0
+                && Build.VERSION.SDK_INT >= 31) {
             try {
                 mGM = GlyphManager.getInstance(getApplicationContext());
-                if (mGM != null) mGM.init(mGlyphCallback);
+                if (mGM != null) {
+                    mGM.init(mGlyphCallback);
+                    Log.i(TAG, "GlyphManager.init() requested for device=" + DeviceProfile.deviceName(mSelectedDevice));
+                }
             } catch (Throwable e) { Log.e(TAG, "Failed to initialize GlyphManager", e); }
         }
-        if (mGMM == null && DeviceProfile.getMatrixWidth(mSelectedDevice) > 0 && Build.VERSION.SDK_INT >= 34) {
+        if (mGMM == null && DeviceProfile.getMatrixWidth(mSelectedDevice) > 0 && Build.VERSION.SDK_INT >= 31) {
             try {
                 mGMM = GlyphMatrixManager.getInstance(getApplicationContext());
-                if (mGMM != null) mGMM.init(mGlyphMatrixCallback);
+                if (mGMM != null) {
+                    mGMM.init(mGlyphMatrixCallback);
+                    Log.i(TAG, "GlyphMatrixManager.init() requested for device=" + DeviceProfile.deviceName(mSelectedDevice));
+                }
             } catch (Throwable e) { Log.e(TAG, "Failed to initialize GlyphMatrixManager", e); }
         }
+    }
+
+    /** Plays a short 1.2s wave sweep across every LED on the back of the phone and preview. */
+    public void runGlyphTestSweep() {
+        if (mWorkerHandler == null) return;
+        mWorkerHandler.post(() -> {
+            int count = resolveHardwareChannelCount();
+            if (count <= 0) count = 36;
+            ensureGlyphManagerInitialized();
+            ensureGlyphSession();
+            int steps = 40;
+            float[] preview = new float[count];
+            int[] hw = new int[count];
+            int maxBr = Math.max(1200, Math.min(4095, mMaxBrightness > 0 ? mMaxBrightness : 4095));
+            for (int step = 0; step <= steps; step++) {
+                float head = (float) step / (float) steps;
+                for (int i = 0; i < count; i++) {
+                    float pos = count > 1 ? (float) i / (float) (count - 1) : 0.5f;
+                    float dist = Math.abs(pos - head);
+                    float val = (float) Math.exp(-dist * dist * 28.0);
+                    preview[i] = val;
+                    hw[i] = Math.max(0, Math.min(4095, (int) (val * maxBr)));
+                }
+                mCurrentLightState = preview.clone();
+                pushGlyphFrameToHardware(hw);
+                SystemClock.sleep(28);
+            }
+            Arrays.fill(preview, 0f);
+            mCurrentLightState = preview;
+            if (!mCapturing) {
+                turnOffGlyphs();
+            }
+        });
     }
 
     public void setLatencyMs(int latencyMs) { setLatencyCompensationMs(latencyMs); }
@@ -1122,11 +1241,21 @@ public class AudioCaptureService extends Service {
                         // Publish readiness on the same worker that drains decoded PCM.
                         final int generation = mMusicGeneration.get();
                         mWorkerHandler.post(() -> {
-                            if (mCapturing && mCaptureSource == CaptureSource.SIMPMUSIC
+                            if (mCapturing && (mCaptureSource == CaptureSource.SIMPMUSIC || mCaptureSource == CaptureSource.SMART)
                                     && generation == mMusicGeneration.get()) mIntegratedMusicReady = true;
                         });
                         return;
-                    } else if (source == CaptureSource.SMART || source == CaptureSource.VIZUALIZER || source == CaptureSource.SPOTIFY) {
+                    } else if (source == CaptureSource.SMART) {
+                        // Enable BOTH direct built-in music PCM AND system Visualizer fallback for Smart Source.
+                        final int generation = mMusicGeneration.get();
+                        mWorkerHandler.post(() -> {
+                            if (mCapturing && mCaptureSource == CaptureSource.SMART
+                                    && generation == mMusicGeneration.get()) mIntegratedMusicReady = true;
+                        });
+                        mLastSmartDbPlayback = null;
+                        setupVisualizerCapture();
+                        return;
+                    } else if (source == CaptureSource.VIZUALIZER || source == CaptureSource.SPOTIFY) {
                         setupVisualizerCapture();
                         return;
                     } else if (source == CaptureSource.NETWORK) {
@@ -1268,19 +1397,9 @@ public class AudioCaptureService extends Service {
             
             if (now - mLastSendMs < (mCaptureSource == CaptureSource.NETWORK ? 8L : MIN_SEND_INTERVAL_MS)) return;
 
-            // Reuse boosted buffer
-            if (uniqueMagnitudes != null) {
-                if (mBoostedBuffer.length != uniqueMagnitudes.length) {
-                    mBoostedBuffer = new float[uniqueMagnitudes.length];
-                }
-                for (int i = 0; i < uniqueMagnitudes.length; i++) {
-                    mBoostedBuffer[i] = uniqueMagnitudes[i] * gain;
-                }
-            } else {
-                mBoostedBuffer = new float[0];
-            }
-
-            int[] frameColors = mGlyphRenderer != null ? mGlyphRenderer.processFrame(mBoostedBuffer, config, now) : null;
+            // Pass raw uniqueMagnitudes to GlyphRenderer (gain is applied ONCE inside GlyphRenderer).
+            float[] inputMags = uniqueMagnitudes != null ? uniqueMagnitudes : new float[0];
+            int[] frameColors = mGlyphRenderer != null ? mGlyphRenderer.processFrame(inputMags, config, now) : null;
             
             if (mGlyphRenderer != null) {
                 float[] lightState = mGlyphRenderer.getCurrentLightState();
@@ -1292,16 +1411,51 @@ public class AudioCaptureService extends Service {
             mLastSendMs = now;
 
             if (frameColors == null) return;
-            if (!canPushGlyphFrames()) return;
-            try { 
-                if (DeviceProfile.getMatrixWidth(mSelectedDevice) > 0) { 
-                    if (mGMM != null) mGMM.setAppMatrixFrame(frameColors); 
-                } else if (mGM != null) {
-                    mGM.setFrameColors(frameColors); 
-                }
-            } catch (Exception ignored) {}
+            pushGlyphFrameToHardware(frameColors);
         } catch (Exception e) { 
             Log.e(TAG, "processFrame error", e); 
+        }
+    }
+
+    private int resolveHardwareChannelCount() {
+        if (mGlyphHardwareChannelCount > 0 && DeviceProfile.getMatrixWidth(mSelectedDevice) == 0) {
+            return mGlyphHardwareChannelCount;
+        }
+        return DeviceProfile.getLedCount(mSelectedDevice);
+    }
+
+    private int[] fitFrameToChannelCount(int[] src, int targetLen) {
+        if (targetLen <= 0 || src.length == targetLen) return src;
+        int[] out = new int[targetLen];
+        if (src.length == 0) return out;
+        for (int i = 0; i < targetLen; i++) {
+            int idx = (i * src.length) / targetLen;
+            out[i] = Math.max(0, Math.min(4095, src[Math.min(idx, src.length - 1)]));
+        }
+        return out;
+    }
+
+    private void pushGlyphFrameToHardware(int[] frameColors) {
+        if (frameColors == null || frameColors.length == 0 || mMaxBrightness <= 0) return;
+        if (!canPushGlyphFrames()) return;
+        try {
+            if (DeviceProfile.getMatrixWidth(mSelectedDevice) > 0) {
+                if (mGMM != null) {
+                    int matrixSize = DeviceProfile.getMatrixWidth(mSelectedDevice) * DeviceProfile.getMatrixHeight(mSelectedDevice);
+                    mGMM.setAppMatrixFrame(fitFrameToChannelCount(frameColors, matrixSize));
+                }
+            } else if (mGM != null) {
+                int hwCount = resolveHardwareChannelCount();
+                int[] payload = fitFrameToChannelCount(frameColors, hwCount > 0 ? hwCount : frameColors.length);
+                mGM.setFrameColors(payload);
+            }
+        } catch (Throwable error) {
+            long now = SystemClock.elapsedRealtime();
+            if (now - mLastGlyphErrorLogMs > 5000L) {
+                mLastGlyphErrorLogMs = now;
+                Log.w(TAG, "Glyph frame push failed (will reopen session): " + error.getMessage());
+            }
+            mSessionOpen = false;
         }
     }
     private void dispatchDueFrames(ArrayDeque<PendingFrame> pendingFrames) {
@@ -1358,12 +1512,16 @@ public class AudioCaptureService extends Service {
                 mVisualizer = new Visualizer(0);
                 int captureSize = Math.min(Visualizer.getCaptureSizeRange()[1], 1024);
                 mVisualizer.setCaptureSize(captureSize);
+                try {
+                    mVisualizer.setScalingMode(Visualizer.SCALING_MODE_NORMALIZED);
+                } catch (Throwable ignored) {}
                 mVisualizer.setDataCaptureListener(new Visualizer.OnDataCaptureListener() {
                     @Override public void onWaveFormDataCapture(Visualizer v, byte[] w, int sr) { processVisualizerWaveform(w, sr); }
                     @Override public void onFftDataCapture(Visualizer v, byte[] f, int sr) {}
                 }, Visualizer.getMaxCaptureRate(), true, false);
                 mVisualizer.setEnabled(true);
-                Log.d(TAG, "Visualizer capture initialized successfully");
+                mLastSmartDbPlayback = false;
+                Log.i(TAG, "Visualizer capture initialized successfully (captureSize=" + captureSize + ")");
             } else {
                 Log.w(TAG, "RECORD_AUDIO not granted for Visualizer(0), waiting for permission or in-app sync");
             }
@@ -1639,9 +1797,18 @@ public class AudioCaptureService extends Service {
     private final java.util.concurrent.atomic.AtomicInteger mMusicGeneration =
             new java.util.concurrent.atomic.AtomicInteger();
 
+    /** Feeds integrated music track metadata to Smart Source even without notification listener access. */
+    public void updateIntegratedMusicMetadata(String artist, String title, long durationMs, long positionMs, boolean playing) {
+        if (mSmartSource != null) {
+            mSmartSource.updateIntegratedTrack(artist, title, durationMs, positionMs, playing);
+        }
+    }
+
     /** Bounded latest-frame mailbox; the player thread never runs FFT or hardware work. */
     public void submitIntegratedMusicPcm(short[] mono, int sampleRate) {
-        if (!mIntegratedMusicReady || !mCapturing || mCaptureSource != CaptureSource.SIMPMUSIC || mono.length == 0
+        boolean acceptsMusicPcm = (mCaptureSource == CaptureSource.SIMPMUSIC)
+                || (mCaptureSource == CaptureSource.SMART && (mSmartSource == null || !mSmartSource.isDatabasePlayback()));
+        if (!mIntegratedMusicReady || !mCapturing || !acceptsMusicPcm || mono.length == 0
                 || mono.length > 8192 || sampleRate < 8000 || sampleRate > 192000) return;
         mMusicFrame.set(new IntegratedMusicFrame(mono.clone(), sampleRate, mMusicGeneration.get()));
         scheduleIntegratedMusicDrain();
@@ -1655,8 +1822,10 @@ public class AudioCaptureService extends Service {
     private void drainIntegratedMusic() {
         try {
             IntegratedMusicFrame frame = mMusicFrame.getAndSet(null);
+            boolean acceptsMusicPcm = (mCaptureSource == CaptureSource.SIMPMUSIC)
+                    || (mCaptureSource == CaptureSource.SMART && (mSmartSource == null || !mSmartSource.isDatabasePlayback()));
             if (frame == null || frame.generation != mMusicGeneration.get() || !mCapturing
-                    || mCaptureSource != CaptureSource.SIMPMUSIC || mVisualizerConfig == null) return;
+                    || !acceptsMusicPcm || mVisualizerConfig == null) return;
             if (mCurrentSampleRate != frame.sampleRate) {
                 mCurrentSampleRate = frame.sampleRate;
                 mAudioProcessor.updateFFTSize(frame.sampleRate);
@@ -1906,30 +2075,68 @@ public class AudioCaptureService extends Service {
     }
 
     private void turnOffGlyphs() {
-        if (mGM != null && mSessionOpen) { int count = resolveGlyphCount(); if (count > 0) try { mGM.setFrameColors(new int[count]); } catch (Exception ignored) {} try { mGM.turnOff(); } catch (Exception ignored) {} }
-        if (mGMM != null) { int size = DeviceProfile.getMatrixWidth(mSelectedDevice) * DeviceProfile.getMatrixHeight(mSelectedDevice); if (size > 0) try { mGMM.setAppMatrixFrame(new int[size]); } catch (Exception ignored) {} }
+        if (mGM != null && mSessionOpen && mGlyphRegistered) {
+            int count = resolveHardwareChannelCount();
+            if (count <= 0) count = resolveGlyphCount();
+            if (count > 0) try { mGM.setFrameColors(new int[count]); } catch (Throwable ignored) {}
+            try { mGM.turnOff(); } catch (Throwable ignored) {}
+        }
+        if (mGMM != null && mMatrixRegistered) {
+            int size = DeviceProfile.getMatrixWidth(mSelectedDevice) * DeviceProfile.getMatrixHeight(mSelectedDevice);
+            if (size > 0) try { mGMM.setAppMatrixFrame(new int[size]); } catch (Throwable ignored) {}
+        }
     }
 
-    private void ensureGlyphSession() { 
+    private void openGlyphSessionLocked() {
+        synchronized (mGlyphLock) {
+            if (mGM == null || !mGlyphServiceConnected || !mGlyphRegistered || mSessionOpen) return;
+            try {
+                mGM.openSession();
+                mSessionOpen = true;
+                Log.i(TAG, "Glyph hardware session opened cleanly");
+            } catch (Throwable e) {
+                mSessionOpen = false;
+                Log.e(TAG, "Failed to open Glyph session", e);
+            }
+        }
+    }
+
+    private void ensureGlyphSession() {
         ensureGlyphManagerInitialized();
-        if (mGM == null || mSessionOpen) return; 
-        try { 
-            mGM.openSession(); 
-            mSessionOpen = true; 
-        } catch (Exception e) { 
-            Log.e(TAG, "Failed to open Glyph session", e); 
-        } 
+        if (mGM == null || mSessionOpen) return;
+        if (!mGlyphServiceConnected) {
+            // Wait for onServiceConnected() callback; NEVER prematurely mark mSessionOpen = true!
+            return;
+        }
+        if (!mGlyphRegistered) {
+            mGlyphRegistered = registerGlyphManager();
+            sGlyphHardwareReady.setValue(mGlyphRegistered);
+        }
+        if (mGlyphRegistered) {
+            openGlyphSessionLocked();
+        }
     }
 
     private void clearGlyphSession() {
-        try { turnOffGlyphs(); if (mGM != null && mSessionOpen) { try { mGM.closeSession(); } catch (Exception ignored) {} if (mGMM != null) try { mGMM.closeAppMatrix(); } catch (Exception ignored) {} mSessionOpen = false; } } catch (Exception ignored) {}
+        synchronized (mGlyphLock) {
+            try {
+                turnOffGlyphs();
+                if (mGM != null && mSessionOpen) {
+                    try { mGM.closeSession(); } catch (Throwable ignored) {}
+                    mSessionOpen = false;
+                }
+                if (mGMM != null && mMatrixRegistered) {
+                    try { mGMM.closeAppMatrix(); } catch (Throwable ignored) {}
+                }
+            } catch (Throwable ignored) {}
+        }
     }
 
-    private boolean canPushGlyphFrames() { 
-        if (mSelectedDevice == DeviceProfile.DEVICE_UNKNOWN) return false; 
-        if (DeviceProfile.getMatrixWidth(mSelectedDevice) > 0) return mGMM != null; 
-        if (mGM != null && !mSessionOpen) ensureGlyphSession();
-        return mGM != null && mSessionOpen; 
+    private boolean canPushGlyphFrames() {
+        if (mSelectedDevice == DeviceProfile.DEVICE_UNKNOWN) return false;
+        if (DeviceProfile.getMatrixWidth(mSelectedDevice) > 0) return mGMM != null && mMatrixServiceConnected && mMatrixRegistered;
+        if (mGM != null && mGlyphServiceConnected && !mSessionOpen) ensureGlyphSession();
+        return mGM != null && mGlyphServiceConnected && mGlyphRegistered && mSessionOpen;
     }
 
     private void ensureVisualizerConfigLoaded() {
@@ -2044,7 +2251,33 @@ public class AudioCaptureService extends Service {
     }
 
     private AudioProcessor.VisualizerConfig loadVisualizerConfig(String presetKey, int sampleRate) throws IOException, JSONException {
-        JSONObject root = loadZonesConfigRoot(this); JSONObject preset = root.optJSONObject(presetKey); if (preset == null) throw new JSONException("Preset not found"); JSONArray zonesArray = preset.optJSONArray("zones"); if (zonesArray == null || zonesArray.length() == 0) throw new JSONException("No zones"); double decayAlpha = preset.has("decay-alpha") ? preset.optDouble("decay-alpha", 0.8) : root.optDouble("decay-alpha", 0.8); AudioProcessor.ZoneSpec[] zones = parseZoneSpecs(zonesArray); return buildVisualizerConfig(presetKey, preset.optString("description", presetKey), decayAlpha, zones);
+        JSONObject root = loadZonesConfigRoot(this);
+        String effectiveKey = presetKey;
+        JSONObject preset = (effectiveKey != null && !effectiveKey.isEmpty() && !"Default".equalsIgnoreCase(effectiveKey))
+                ? root.optJSONObject(effectiveKey) : null;
+        if (preset == null || preset.optJSONArray("zones") == null) {
+            if (mAvailablePresetKeys.isEmpty()) refreshPresetCatalog();
+            effectiveKey = chooseDefaultPresetKey(phoneModelForDevice(mSelectedDevice), mAvailablePresetKeys);
+            preset = root.optJSONObject(effectiveKey);
+            if (preset == null) {
+                List<String> all = getAllPresetKeys(root);
+                for (String candidate : all) {
+                    JSONObject obj = root.optJSONObject(candidate);
+                    if (obj != null && obj.optJSONArray("zones") != null) {
+                        effectiveKey = candidate;
+                        preset = obj;
+                        break;
+                    }
+                }
+            }
+            if (preset == null) throw new JSONException("No valid presets in zones.config");
+            mPresetKey = effectiveKey;
+        }
+        JSONArray zonesArray = preset.optJSONArray("zones");
+        if (zonesArray == null || zonesArray.length() == 0) throw new JSONException("No zones");
+        double decayAlpha = preset.has("decay-alpha") ? preset.optDouble("decay-alpha", 0.8) : root.optDouble("decay-alpha", 0.8);
+        AudioProcessor.ZoneSpec[] zones = parseZoneSpecs(zonesArray);
+        return buildVisualizerConfig(effectiveKey, preset.optString("description", effectiveKey), decayAlpha, zones);
     }
 
     private AudioProcessor.VisualizerConfig buildVisualizerConfig(String presetKey, String description, double decayAlpha, AudioProcessor.ZoneSpec[] zones) {
@@ -2065,8 +2298,19 @@ public class AudioCaptureService extends Service {
 
     private static String chooseDefaultPresetKey(String phoneModel, List<String> presetKeys) {
         if (presetKeys == null || presetKeys.isEmpty()) return DEFAULT_PRESET_KEY;
-        List<String> prefs = switch (phoneModel) { case "PHONE1" -> Arrays.asList("np1s", "np1"); case "PHONE2" -> Collections.singletonList("np2"); case "PHONE2A" -> Collections.singletonList("np2a"); case "PHONE3A" -> Arrays.asList("np3as", "np3a"); case "PHONE3" -> Collections.singletonList("np3test"); case "PHONE4A" -> Collections.singletonList("np4a"); case "PHONE4A_PRO" -> Collections.singletonList("np4ap-test"); case "PHONE4B" -> Collections.singletonList("np4b"); default -> Collections.emptyList(); };
-        for (String p : prefs) if (presetKeys.contains(p)) return p; return presetKeys.get(0);
+        List<String> prefs = switch (phoneModel) {
+            case "PHONE1" -> Arrays.asList("np1", "np1b", "np1s");
+            case "PHONE2" -> Arrays.asList("np2", "np2b");
+            case "PHONE2A" -> Arrays.asList("np2a", "np2a-bass");
+            case "PHONE3A" -> Arrays.asList("np3a", "np3a-bars", "np3as");
+            case "PHONE3" -> Collections.singletonList("np3test");
+            case "PHONE4A" -> Arrays.asList("np4a", "np4a-bass");
+            case "PHONE4A_PRO" -> Arrays.asList("np4ap-spectrum", "np4ap-test");
+            case "PHONE4B" -> Collections.singletonList("np4b");
+            default -> Collections.emptyList();
+        };
+        for (String p : prefs) if (presetKeys.contains(p)) return p;
+        return presetKeys.get(0);
     }
 
     private static String phoneModelForDevice(int device) { return switch (device) { case DeviceProfile.DEVICE_NP1 -> "PHONE1"; case DeviceProfile.DEVICE_NP2 -> "PHONE2"; case DeviceProfile.DEVICE_NP2A -> "PHONE2A"; case DeviceProfile.DEVICE_NP3A, DeviceProfile.DEVICE_NP3APRO -> "PHONE3A"; case DeviceProfile.DEVICE_NP4A -> "PHONE4A"; case DeviceProfile.DEVICE_NP4APRO -> "PHONE4A_PRO"; case DeviceProfile.DEVICE_NP3 -> "PHONE3"; case DeviceProfile.DEVICE_NP4B -> "PHONE4B"; default -> "UNKNOWN"; }; }
@@ -2075,13 +2319,52 @@ public class AudioCaptureService extends Service {
     private static JSONObject loadZonesConfigRoot(Context context) throws IOException, JSONException { return new JSONObject(loadZonesConfigText(context)); }
     public static String loadZonesConfigText(Context context) throws IOException {
         File file = new File(context.getFilesDir(), "zones.config");
-        if (file.isFile()) { try (FileInputStream is = new FileInputStream(file)) { return readFully(is); } }
+        if (file.isFile()) {
+            try (FileInputStream is = new FileInputStream(file)) {
+                String cached = readFully(is);
+                // Supersede legacy 1.0.0 3-zone stub automatically on upgrade
+                try {
+                    String ver = new JSONObject(cached).optString("version", "");
+                    if (!"1.0.0".equals(ver) && !ver.contains(".simple")) {
+                        return cached;
+                    }
+                    file.delete();
+                } catch (Exception ignored) {
+                    file.delete();
+                }
+            }
+        }
         try (InputStream is = context.getAssets().open("zones.config")) { return readFully(is); }
     }
     private static String readFully(InputStream is) throws IOException { ByteArrayOutputStream os = new ByteArrayOutputStream(); byte[] buf = new byte[4096]; int r; while ((r = is.read(buf)) != -1) os.write(buf, 0, r); return os.toString("UTF-8"); }
 
-    private static List<String> getAllPresetKeys(JSONObject root) { ArrayList<String> res = new ArrayList<>(); JSONArray names = root.names(); if (names != null) for (int i = 0; i < names.length(); i++) res.add(names.optString(i, "")); Collections.sort(res); return res; }
-    private static List<PresetInfo> buildPresetInfos(JSONObject root, List<String> keys) { ArrayList<PresetInfo> res = new ArrayList<>(); for (String key : keys) { JSONObject p = root.optJSONObject(key); if (p != null) res.add(new PresetInfo(key, p.optString("description", key))); } return res; }
+    private static List<String> getAllPresetKeys(JSONObject root) {
+        ArrayList<String> res = new ArrayList<>();
+        JSONArray names = root.names();
+        if (names != null) {
+            for (int i = 0; i < names.length(); i++) {
+                String key = names.optString(i, "");
+                JSONObject p = root.optJSONObject(key);
+                JSONArray zones = p != null ? p.optJSONArray("zones") : null;
+                if (zones != null && zones.length() > 0) {
+                    res.add(key);
+                }
+            }
+        }
+        Collections.sort(res);
+        return res;
+    }
+    private static List<PresetInfo> buildPresetInfos(JSONObject root, List<String> keys) {
+        ArrayList<PresetInfo> res = new ArrayList<>();
+        for (String key : keys) {
+            JSONObject p = root.optJSONObject(key);
+            JSONArray zones = p != null ? p.optJSONArray("zones") : null;
+            if (p != null && zones != null && zones.length() > 0) {
+                res.add(new PresetInfo(key, p.optString("description", key)));
+            }
+        }
+        return res;
+    }
     private static boolean isPhoneModelMatching(String targetModel, String presetModel) {
         if (targetModel == null || presetModel == null) return false;
         if (targetModel.equalsIgnoreCase(presetModel)) return true;
@@ -2091,7 +2374,23 @@ public class AudioCaptureService extends Service {
         if (t.replace("NOTHING", "").equals(p.replace("NOTHING", ""))) return true;
         return false;
     }
-    private static List<String> getPresetKeysForPhoneModel(JSONObject root, String phoneModel) { ArrayList<String> res = new ArrayList<>(); if ("UNKNOWN".equals(phoneModel)) return res; JSONArray names = root.names(); if (names != null) for (int i = 0; i < names.length(); i++) { String key = names.optString(i, ""); JSONObject p = root.optJSONObject(key); if (p != null && isPhoneModelMatching(phoneModel, p.optString("phone_model", ""))) res.add(key); } Collections.sort(res); return res; }
+    private static List<String> getPresetKeysForPhoneModel(JSONObject root, String phoneModel) {
+        ArrayList<String> res = new ArrayList<>();
+        if ("UNKNOWN".equals(phoneModel)) return res;
+        JSONArray names = root.names();
+        if (names != null) {
+            for (int i = 0; i < names.length(); i++) {
+                String key = names.optString(i, "");
+                JSONObject p = root.optJSONObject(key);
+                JSONArray zones = p != null ? p.optJSONArray("zones") : null;
+                if (p != null && zones != null && zones.length() > 0 && isPhoneModelMatching(phoneModel, p.optString("phone_model", ""))) {
+                    res.add(key);
+                }
+            }
+        }
+        Collections.sort(res);
+        return res;
+    }
     private static float parseOptionalPercent(JSONArray arr, int idx) { if (idx >= arr.length()) return Float.NaN; Object r = arr.opt(idx); if (r == null || r == JSONObject.NULL) return Float.NaN; try { float v; if (r instanceof Number n) v = n.floatValue(); else { String t = String.valueOf(r).trim(); if (t.endsWith("%")) t = t.substring(0, t.length() - 1).trim(); v = Float.parseFloat(t); } if (v >= 0f && v <= 1f) v *= 100f; return v; } catch (Exception ignored) { return Float.NaN; } }
     private void refreshLatencyForCurrentAudioRoute() {}
     public static boolean hasHapticMotor(Context context) {
@@ -2102,6 +2401,6 @@ public class AudioCaptureService extends Service {
     private AudioRouteInfo resolveCurrentAudioRoute() { return null; }
     private void applyPresetSelection(String presetKey) { mPresetKey = presetKey; reloadConfig(); }
     public void setPreset(String preset) { mPresetKey = preset; restartCapture(); }
-    private int clampGlyphBrightness(int b) { return Math.max(0, Math.min(4500, b)); }
+    private int clampGlyphBrightness(int b) { return Math.max(0, Math.min(4095, b)); }
     private void resetVisualizerState() { if (mGlyphRenderer != null) mGlyphRenderer.resetState(mVisualizerConfig); }
 }

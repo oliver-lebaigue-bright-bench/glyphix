@@ -28,6 +28,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -259,11 +260,12 @@ fun AudioScreen(
             .padding(horizontal = LocalAppSpacing.current.edge),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // ── Glyph Preview: the phone model, at the very top ──
-        val previewHeight = when (selectedDevice) {
-            DeviceProfile.DEVICE_NP2 -> 600.dp
-            else -> 630.dp
-        }
+        // ── Responsive Glyph Preview (scales cleanly on small 360dp and large screens alike) ──
+        val screenConfig = androidx.compose.ui.platform.LocalConfiguration.current
+        val previewHeight = (screenConfig.screenHeightDp * 0.34f).coerceIn(210f, 320f).dp
+        val smartStatus by AudioCaptureService.smartSourceStatusFlow().collectAsStateWithLifecycle()
+        val glyphHwReady by AudioCaptureService.glyphHardwareReadyFlow().collectAsStateWithLifecycle()
+
         AnimatedItem {
             Box(
                 modifier = Modifier.fillMaxWidth(),
@@ -273,32 +275,174 @@ fun AudioScreen(
                     vizStateProvider = vizStateProvider,
                     device = selectedDevice,
                     modifier = Modifier
-                        .width(380.dp)
+                        .fillMaxWidth()
                         .height(previewHeight)
                 )
             }
         }
 
-        // ── Status hero: what is selected, and the numbers that matter ──
+        // ── Compact Status & Quick Controls Card (Device, Preset, Start/Stop, Test LEDs) ──
         val heroTrack = spotifyPlaybackState?.item
         val sourceLabel = when (captureSource) {
             AudioCaptureService.CaptureSource.SIMPMUSIC -> "Built-in Music"
             AudioCaptureService.CaptureSource.SMART -> "Smart Source"
-            AudioCaptureService.CaptureSource.INTERNAL -> "Media Projection"
+            AudioCaptureService.CaptureSource.INTERNAL -> "Screen Capture"
             AudioCaptureService.CaptureSource.MIC -> "Microphone"
-            AudioCaptureService.CaptureSource.VIZUALIZER -> "Android Visualizer"
+            AudioCaptureService.CaptureSource.VIZUALIZER -> "System Visualizer"
             AudioCaptureService.CaptureSource.SPOTIFY -> "Spotify"
             AudioCaptureService.CaptureSource.NETWORK -> "Desktop Companion"
         }
+        val selectedPresetInfo = remember(presets, selectedPreset) {
+            presets.firstOrNull { it.key == selectedPreset }
+        }
         AnimatedItem {
-            StatusHero(
-                caption = sourceLabel,
-                // Deliberately repeated: the selected preset is echoed here
-                // even though it is also highlighted in the grid below.
-                title = heroTrack?.displayName?.takeIf { it.isNotBlank() }
-                    ?: selectedPreset.ifBlank { "Glyphix" },
-                subtitle = heroTrack?.artistNames
-            )
+            MockupCard(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${DeviceProfile.deviceName(selectedDevice)} · $sourceLabel".uppercase(),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = NDot55FontFamily,
+                                letterSpacing = 1.1.sp
+                            ),
+                            color = mockupSubtextColor(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = heroTrack?.displayName?.takeIf { it.isNotBlank() }
+                                ?: selectedPresetInfo?.description
+                                ?: selectedPreset.ifBlank { "Glyphix" },
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = mockupTextColor(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val statusLine = when {
+                            isRunning && captureSource == AudioCaptureService.CaptureSource.SMART -> smartStatus
+                            isRunning -> "Active · Tap Stop anytime"
+                            glyphHwReady -> "Glyph LEDs connected & ready"
+                            selectedDevice != DeviceProfile.DEVICE_UNKNOWN -> "Tap Start or Test LEDs"
+                            else -> "Preview mode (non-Nothing device)"
+                        }
+                        Text(
+                            text = statusLine,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (isRunning) mockupAccentColor() else mockupSubtextColor(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel?.runGlyphTestSweep() },
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.height(36.dp)
+                    ) {
+                        Icon(Icons.Rounded.FlashOn, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Test", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                // Compact 1-tap Primary Source Selector (Smart, Built-in Music, Screen, Mic)
+                val quickSources = remember {
+                    buildList {
+                        add(Triple(AudioCaptureService.CaptureSource.SMART, "Smart", Icons.Rounded.Sensors))
+                        if (com.glyphix.app.music.MusicIntegration.available) {
+                            add(Triple(AudioCaptureService.CaptureSource.SIMPMUSIC, "Music", Icons.Rounded.LibraryMusic))
+                        }
+                        add(Triple(AudioCaptureService.CaptureSource.INTERNAL, "Screen", Icons.Rounded.Tv))
+                        add(Triple(AudioCaptureService.CaptureSource.MIC, "Mic", Icons.Rounded.Mic))
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    quickSources.forEach { (src, label, icon) ->
+                        val active = captureSource == src
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onCaptureSourceChanged(src) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = if (active) BorderStroke(1.2.dp, mockupAccentColor()) else null
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = label,
+                                    tint = if (active) MaterialTheme.colorScheme.onPrimaryContainer else mockupSubtextColor(),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = 11.sp
+                                    ),
+                                    color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else mockupTextColor(),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Inline Smart Source permission helper (only shown if a permission is still missing)
+                if (captureSource == AudioCaptureService.CaptureSource.SMART) {
+                    val hasAudioPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                    val hasNotifPerm = viewModel?.isNotificationAccessGranted() == true
+                    if (!hasAudioPerm || !hasNotifPerm) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (!hasAudioPerm) {
+                                FilledTonalButton(
+                                    onClick = {
+                                        pendingCaptureSource = AudioCaptureService.CaptureSource.SMART
+                                        recordAudioLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.weight(1f).height(34.dp),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("Allow Audio", fontSize = 11.sp, maxLines = 1)
+                                }
+                            }
+                            if (!hasNotifPerm) {
+                                OutlinedButton(
+                                    onClick = {
+                                        context.startActivity(android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    modifier = Modifier.weight(1f).height(34.dp),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text("Song Access", fontSize = 11.sp, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         AnimatedItem {
@@ -324,8 +468,8 @@ fun AudioScreen(
             }
         }
 
-        // Capture source details, companion panel: secondary, shown in Advanced.
-        if (showAdvanced && captureSource == AudioCaptureService.CaptureSource.SMART) {
+        // Full Capture Source & Smart Source options inside Advanced
+        if (showAdvanced) {
             AnimatedItem {
                 CaptureSourceCard(selectedSource = captureSource, onSourceSelected = onCaptureSourceChanged)
             }

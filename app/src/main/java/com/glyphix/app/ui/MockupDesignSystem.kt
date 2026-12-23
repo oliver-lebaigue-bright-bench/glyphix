@@ -250,14 +250,15 @@ fun FloatingBottomBar(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        val showSelectedLabel = maxWidth >= 360.dp
+        val compact = maxWidth < 360.dp
+        val showSelectedLabel = maxWidth >= 380.dp
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp, Alignment.CenterHorizontally)
         ) {
             HorizontalFloatingToolbar(
                 expanded = true,
@@ -265,7 +266,7 @@ fun FloatingBottomBar(
                     // Weighted so the fixed-size action button is measured first;
                     // otherwise the toolbar eats the row and squashes it.
                     .weight(1f, fill = false)
-                    .widthIn(max = 480.dp)
+                    .widthIn(max = 460.dp)
                     .shadow(if (isGlass) 0.dp else 12.dp, CircleShape),
                 colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
                     toolbarContainerColor = toolbarColor
@@ -276,6 +277,7 @@ fun FloatingBottomBar(
                         item = item,
                         selected = selectedTab == item.tab,
                         showLabel = showSelectedLabel,
+                        compact = compact,
                         onSelect = onTabSelected
                     )
                 }
@@ -323,7 +325,7 @@ fun FloatingBottomBar(
 
         Surface(
             modifier = Modifier
-                .size(56.dp)
+                .size(if (compact) 48.dp else 54.dp)
                 .graphicsLayer {
                     scaleX = fabScale
                     scaleY = fabScale
@@ -412,6 +414,7 @@ private fun FloatingToolbarNavItem(
     item: TabItem,
     selected: Boolean,
     showLabel: Boolean,
+    compact: Boolean = false,
     onSelect: (Tab) -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
@@ -462,8 +465,8 @@ private fun FloatingToolbarNavItem(
                     onSelect(item.tab)
                 }
             }
-            .widthIn(min = 52.dp)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .widthIn(min = if (compact) 42.dp else 48.dp)
+            .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = if (compact) 10.dp else 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {

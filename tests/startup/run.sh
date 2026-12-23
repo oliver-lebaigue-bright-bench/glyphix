@@ -8,6 +8,8 @@ cat > "$out/src/android/os/Build.java" <<'JAVA'
 package android.os;
 public class Build {
     public static String MODEL = "";
+    public static String DEVICE = "";
+    public static String PRODUCT = "";
     public static class VERSION { public static int SDK_INT = 35; }
 }
 JAVA

@@ -8,22 +8,16 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.IBinder
 import android.util.Log
-import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,28 +27,37 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.Player
 import coil3.compose.AsyncImage
 import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.toBitmap
-import com.eygraber.uri.toKmpUriOrNull
 import com.glyphix.app.logic.AutoPresetEngine
 import com.glyphix.app.service.AudioCaptureService
 import com.glyphix.app.ui.MainViewModel
-import com.maxrave.domain.data.model.intent.GenericIntent
+import com.maxrave.common.Config
+import com.maxrave.domain.data.model.browse.album.Track
+import com.maxrave.domain.data.model.searchResult.songs.Album as SimpAlbum
+import com.maxrave.domain.data.model.searchResult.songs.Artist as SimpArtist
+import com.maxrave.domain.data.model.searchResult.songs.Thumbnail as SimpThumbnail
+import com.maxrave.domain.manager.DataStoreManager
 import com.maxrave.domain.mediaservice.handler.MediaPlayerHandler
 import com.maxrave.domain.mediaservice.handler.PlayerEvent
-import com.maxrave.domain.mediaservice.handler.ToastType
+import com.maxrave.domain.mediaservice.handler.PlaylistType
+import com.maxrave.domain.mediaservice.handler.QueueData
+import com.maxrave.domain.mediaservice.handler.SimpleMediaState
+import com.maxrave.domain.repository.AccountRepository
+import com.maxrave.domain.repository.HomeRepository
+import com.maxrave.domain.repository.SearchRepository
+import com.maxrave.domain.utils.Resource
 import com.maxrave.media3.audio.GlyphixPcmBridge
 import com.maxrave.media3.di.setServiceActivitySession
 import com.maxrave.media3.di.startService
-import com.maxrave.simpmusic.App as SimpMusicApp
 import com.maxrave.simpmusic.viewModel.SharedViewModel
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.CancellationException
@@ -62,28 +65,38 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.lastOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import moe.rukamori.archivetune.JusPlayerEmbeddedHost
+import kotlinx.coroutines.withContext
 import moe.rukamori.archivetune.JusPlayerEntryPoint
 import moe.rukamori.archivetune.JusPlayerHostBridge
+import moe.rukamori.archivetune.extensions.metadata
+import moe.rukamori.archivetune.innertube.YouTube
+import moe.rukamori.archivetune.innertube.models.SongItem
+import moe.rukamori.archivetune.models.MediaMetadata
 import moe.rukamori.archivetune.playback.MusicService as JusPlayerMusicService
 import moe.rukamori.archivetune.playback.PlayerConnection
+import moe.rukamori.archivetune.playback.queues.YouTubeQueue
 import org.koin.core.context.loadKoinModules
 import org.koin.core.context.unloadKoinModules
 import org.koin.dsl.module
 import org.koin.mp.KoinPlatform.getKoin
 
 /**
- * Seamless dual-engine MusicFeature orchestrating:
- *  - Primary: JusPlayer (shubh72010/Greeny-Goblins) with direct ExoPlayer PCM tee
- *  - Fallback / Switchable: SimpMusic (maxrave-dev/SimpMusic) with instant failover & track handoff
+ * Unified, lightweight dual-engine MusicFeature orchestrating:
+ *  - Primary: JusPlayer (shubh72010/Greeny-Goblins) real playback & YouTube Music engine
+ *  - Fallback / Switchable: SimpMusic (maxrave-dev/SimpMusic) real playback & YouTube Music engine
+ *  - Shared Unified Google Sign-In synced automatically to BOTH engines + Glyphix profile
+ *  - Native Nothing-style GlyphixMusicScreen (zero foreign UI shells, zero promo popups, zero raw error toasts)
  */
 class NativeMusicFeature(
     private val app: Application,
@@ -111,22 +124,54 @@ class NativeMusicFeature(
     private val _activeIssue = MutableStateFlow<MusicEngineIssue?>(null)
     override val activeIssue: StateFlow<MusicEngineIssue?> = _activeIssue.asStateFlow()
 
-    // SimpMusic Koin graph
+    // Koin services for SimpMusic backend (loaded lazily so cold startup stays instant)
     private val simpHandler: MediaPlayerHandler by lazy { getKoin().get() }
     private val simpViewModel: SharedViewModel by lazy { getKoin().get() }
+    private val simpDataStore: DataStoreManager by lazy { getKoin().get() }
+    private val simpAccountRepo: AccountRepository by lazy { getKoin().get() }
+    private val simpHomeRepo: HomeRepository by lazy { getKoin().get() }
+    private val simpSearchRepo: SearchRepository by lazy { getKoin().get() }
+
+    // Unified Google Sign-In manager shared across Glyphix, JusPlayer, and SimpMusic
+    private val googleAuth by lazy {
+        UnifiedGoogleAuthManager(
+            context = app,
+            simpDataStore = { simpDataStore },
+            simpAccountRepo = { simpAccountRepo },
+        )
+    }
+    override val googleAccount: StateFlow<UnifiedGoogleAccount>
+        get() = googleAuth.account
 
     // JusPlayer Hilt entry point & live PlayerConnection
     private val jusEntryPoint: JusPlayerEntryPoint by lazy {
         EntryPointAccessors.fromApplication(app, JusPlayerEntryPoint::class.java)
     }
     private val _jusPlayerConnection = MutableStateFlow<PlayerConnection?>(null)
-    private val _jusOpenLoginCounter = MutableStateFlow(0)
-    private val _jusSearchRequest = MutableStateFlow<Pair<Int, String>?>(null)
+
+    // Unified Music UI State
+    private val _playbackState = MutableStateFlow(UnifiedPlaybackState())
+    private val _shelves = MutableStateFlow<List<UnifiedShelf>>(emptyList())
+    private val _isHomeLoading = MutableStateFlow(false)
+    private val _homeError = MutableStateFlow<String?>(null)
+    private val _searchQuery = MutableStateFlow("")
+    private val _searchResults = MutableStateFlow<List<UnifiedTrack>>(emptyList())
+    private val _isSearching = MutableStateFlow(false)
+    private val _libraryTracks = MutableStateFlow<List<UnifiedTrack>>(emptyList())
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var simpMetadataJob: Job? = null
     private var jusMetadataJob: Job? = null
     private var jusIssueJob: Job? = null
+    private var libraryJob: Job? = null
+    private var searchJob: Job? = null
+    private var homeJob: Job? = null
+    private var positionTickerJob: Job? = null
+
+    @Volatile private var lastRequestedTrack: UnifiedTrack? = null
+    @Volatile private var pendingTrackForJusPlayer: UnifiedTrack? = null
+    @Volatile private var pendingTrackForSimpMusic: UnifiedTrack? = null
+    @Volatile private var lastFailoverTrackId: String? = null
 
     private var owner: ComponentActivity? = null
     private var openMusic: (() -> Unit)? = null
@@ -149,7 +194,16 @@ class NativeMusicFeature(
                     uiScope = activity.lifecycleScope,
                 )
                 _jusPlayerConnection.value = connection
-                observeJusPlayerMetadata(activity.applicationContext, connection)
+                observeJusPlayerState(activity.applicationContext, connection)
+                pendingTrackForJusPlayer?.let { track ->
+                    pendingTrackForJusPlayer = null
+                    applicationScope.launch {
+                        delay(350)
+                        if (_activeEngine.value == MusicEngine.JUSPLAYER) {
+                            playTrackOnJusPlayer(track, listOf(track))
+                        }
+                    }
+                }
             }
 
             override fun onServiceDisconnected(name: ComponentName?) {
@@ -178,6 +232,10 @@ class NativeMusicFeature(
             override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
                 setServiceActivitySession(activity, com.glyphix.app.ui.MainActivity::class.java, binder)
                 simpViewModel.isServiceRunning = true
+                pendingTrackForSimpMusic?.let { track ->
+                    pendingTrackForSimpMusic = null
+                    playTrackOnSimpMusic(track, listOf(track))
+                }
             }
 
             override fun onServiceDisconnected(name: ComponentName?) {
@@ -186,23 +244,28 @@ class NativeMusicFeature(
             }
         }
         simpBinding = smConnection
-        simpHandler.pushPlayerError = { error -> simpViewModel.makeToast(error.message ?: error.errorCodeName) }
-        simpHandler.showToast = { type ->
-            simpViewModel.makeToast(
-                when (type) {
-                    is ToastType.ExplicitContent -> "Explicit content is blocked by your music settings."
-                    is ToastType.PlayerError -> type.error
-                    is ToastType.SponsorBlockSkip -> "Skipped ${type.category}"
-                },
-            )
+        // NEVER pop up raw Android system error Toasts — surface cleanly via inline state / failover
+        simpHandler.pushPlayerError = { error ->
+            Log.w(TAG, "SimpMusic player error: ${error.errorCodeName} / ${error.message}")
+            if (_activeEngine.value == MusicEngine.SIMPMUSIC) {
+                val track = _playbackState.value.track ?: lastRequestedTrack
+                _activeIssue.value = MusicEngineIssue(
+                    engine = MusicEngine.SIMPMUSIC,
+                    title = track?.title,
+                    artist = track?.artist,
+                    message = error.message?.takeIf { it.isNotBlank() } ?: "Playback hiccup (${error.errorCodeName})",
+                )
+            }
         }
-        observeSimpMusicMetadata(activity.applicationContext)
+        simpHandler.showToast = { type ->
+            Log.d(TAG, "SimpMusic status event: $type")
+        }
+        observeSimpMusicState(activity.applicationContext)
         runCatching { startService(activity, smConnection) }
             .onFailure {
                 simpServiceStarted = false
                 Log.w(TAG, "Unable to start SimpMusic service", it)
             }
-        runCatching { simpViewModel.runSmartDownloadsIfDue() }
     }
 
     override fun attach(activity: ComponentActivity, onOpenMusic: () -> Unit) {
@@ -210,7 +273,7 @@ class NativeMusicFeature(
         openMusic = onOpenMusic
         JusPlayerHostBridge.hostActivityClass = activity.javaClass
 
-        // Wire direct PCM taps from BOTH engines; only the active engine submits frames
+        // Wire direct PCM taps from BOTH engines into Glyphix AudioCaptureService (works in Built-in Music AND Smart Source!)
         JusPlayerHostBridge.pcmSink = { samples, rate ->
             if (_activeEngine.value == MusicEngine.JUSPLAYER) {
                 AudioCaptureService.sInstance?.submitIntegratedMusicPcm(samples, rate)
@@ -222,19 +285,20 @@ class NativeMusicFeature(
             }
         }
 
-        // Wire JusPlayer PlaybackError "Switch to SimpMusic" button directly to our switcher
-        JusPlayerHostBridge.onRequestSwitchToSimpMusic = { query ->
-            val handoff = query?.takeIf { it.isNotBlank() } ?: currentJusPlayerTrackQuery()
-            selectEngine(MusicEngine.SIMPMUSIC, carryTrackQuery = handoff)
+        JusPlayerHostBridge.onRequestSwitchToSimpMusic = { _ ->
+            switchEngineAndContinue(MusicEngine.SIMPMUSIC)
             openMusic?.invoke()
         }
 
-        // Register activity in Koin once so SimpMusic is ready whenever needed
         activityModule = module { single<ComponentActivity> { activity } }.also { loadKoinModules(it) }
         observeJusPlayerHealth()
+        observeLibrary()
+        startPositionTicker()
 
-        // Bind ONLY the active engine at startup to keep cold start fast and avoid dual-MediaSession contention;
-        // the standby engine binds on demand when the user switches or failover triggers.
+        // Initialize unified Google auth reconciliation
+        googleAuth
+
+        // Bind only the active engine at startup for snappy cold launch
         when (_activeEngine.value) {
             MusicEngine.JUSPLAYER -> ensureJusPlayerBound(activity)
             MusicEngine.SIMPMUSIC -> ensureSimpMusicBound(activity)
@@ -242,50 +306,222 @@ class NativeMusicFeature(
         onIntent(activity.intent)
     }
 
-    private fun observeJusPlayerMetadata(applicationContext: Context, connection: PlayerConnection) {
-        jusMetadataJob?.cancel()
-        jusMetadataJob = applicationScope.launch {
-            combine(
-                connection.service.currentMediaMetadata,
-                connection.isPlaying,
-            ) { meta, playing -> meta to playing }.collectLatest { (meta, playing) ->
-                if (_activeEngine.value != MusicEngine.JUSPLAYER) return@collectLatest
-                if (meta != null && AudioCaptureService.sInstance?.captureSource == AudioCaptureService.CaptureSource.SIMPMUSIC) {
-                    AutoPresetEngine.getInstance().updateMediaMetadata(
-                        meta.title,
-                        meta.artists.joinToString(", ") { it.name },
-                        meta.album?.title,
-                        null,
-                    )
-                }
-                if (playing && meta?.thumbnailUrl != null) {
-                    val artwork = loadArtworkBitmap(applicationContext, meta.thumbnailUrl)
-                    MainViewModel.instance?.setMusicArtwork(artwork)
+    private fun startPositionTicker() {
+        positionTickerJob?.cancel()
+        positionTickerJob = applicationScope.launch {
+            while (true) {
+                delay(500)
+                val engine = _activeEngine.value
+                if (engine == MusicEngine.JUSPLAYER) {
+                    val conn = _jusPlayerConnection.value
+                    val player = conn?.player
+                    if (player != null) {
+                        val pos = player.currentPosition.coerceAtLeast(0L)
+                        val dur = player.duration.takeIf { it > 0L } ?: (_playbackState.value.track?.durationSec?.times(1000L) ?: 0L)
+                        val playing = player.isPlaying
+                        val buffering = player.playbackState == Player.STATE_BUFFERING
+                        if (_playbackState.value.positionMs != pos || _playbackState.value.durationMs != dur || _playbackState.value.isBuffering != buffering) {
+                            _playbackState.value = _playbackState.value.copy(
+                                positionMs = pos,
+                                durationMs = dur,
+                                isPlaying = playing,
+                                isBuffering = buffering,
+                            )
+                        }
+                        val t = _playbackState.value.track
+                        if (t != null) {
+                            AudioCaptureService.sInstance?.updateIntegratedMusicMetadata(
+                                t.artist, t.title, dur, pos, playing,
+                            )
+                        }
+                    }
+                } else if (simpServiceStarted) {
+                    val pos = runCatching { simpHandler.getProgress() }.getOrDefault(0L).coerceAtLeast(0L)
+                    val dur = runCatching { simpHandler.getPlayerDuration() }.getOrDefault(0L).coerceAtLeast(0L)
+                    val playing = simpHandler.controlState.value.isPlaying
+                    if (_playbackState.value.positionMs != pos || _playbackState.value.durationMs != dur) {
+                        _playbackState.value = _playbackState.value.copy(
+                            positionMs = pos,
+                            durationMs = dur,
+                        )
+                    }
+                    val t = _playbackState.value.track
+                    if (t != null) {
+                        AudioCaptureService.sInstance?.updateIntegratedMusicMetadata(
+                            t.artist, t.title, dur, pos, playing,
+                        )
+                    }
                 }
             }
         }
     }
 
-    private fun observeSimpMusicMetadata(applicationContext: Context) {
+    private fun observeLibrary() {
+        libraryJob?.cancel()
+        libraryJob = applicationScope.launch(Dispatchers.IO) {
+            runCatching {
+                combine(
+                    jusEntryPoint.database().likedSongsByRowIdAsc(),
+                    jusEntryPoint.database().songsByRowIdAsc(),
+                ) { liked, all ->
+                    (liked + all).distinctBy { it.song.id }.take(60).map { s ->
+                        UnifiedTrack(
+                            id = s.song.id,
+                            title = s.song.title,
+                            artist = s.artists.joinToString(", ") { it.name },
+                            album = s.album?.title,
+                            artworkUrl = s.song.thumbnailUrl,
+                            durationSec = s.song.duration.coerceAtLeast(0),
+                        )
+                    }
+                }.collectLatest { _libraryTracks.value = it }
+            }.onFailure { Log.w(TAG, "Library observer skipped", it) }
+        }
+    }
+
+    private fun observeJusPlayerState(applicationContext: Context, connection: PlayerConnection) {
+        jusMetadataJob?.cancel()
+        jusMetadataJob = applicationScope.launch {
+            combine(
+                connection.service.currentMediaMetadata,
+                connection.isPlaying,
+                connection.playbackState,
+                connection.queueWindows,
+                connection.currentWindowIndex,
+            ) { meta, playing, pbState, windows, winIdx ->
+                Triple(meta, playing to (pbState == Player.STATE_BUFFERING), windows to winIdx)
+            }.collectLatest { (meta, playPair, queuePair) ->
+                if (_activeEngine.value != MusicEngine.JUSPLAYER) return@collectLatest
+                val (playing, buffering) = playPair
+                val (windows, winIdx) = queuePair
+                val track = meta?.let {
+                    UnifiedTrack(
+                        id = it.id,
+                        title = it.title,
+                        artist = it.artists.joinToString(", ") { a -> a.name },
+                        album = it.album?.title,
+                        artworkUrl = it.thumbnailUrl,
+                        durationSec = it.duration.coerceAtLeast(0),
+                    )
+                }
+                val queueTracks = windows.mapNotNull { w ->
+                    val m = w.mediaItem.metadata ?: return@mapNotNull null
+                    UnifiedTrack(
+                        id = m.id,
+                        title = m.title,
+                        artist = m.artists.joinToString(", ") { a -> a.name },
+                        album = m.album?.title,
+                        artworkUrl = m.thumbnailUrl,
+                        durationSec = m.duration.coerceAtLeast(0),
+                    )
+                }
+                val lyrics = meta?.id?.let { id ->
+                    withContext(Dispatchers.IO) {
+                        runCatching { jusEntryPoint.database().lyrics(id).firstOrNull()?.lyrics }.getOrNull()
+                    }
+                }
+                val durMs = connection.player.duration.takeIf { it > 0L } ?: ((track?.durationSec ?: 0) * 1000L)
+                val posMs = connection.player.currentPosition.coerceAtLeast(0L)
+                _playbackState.value = UnifiedPlaybackState(
+                    track = track,
+                    isPlaying = playing,
+                    isBuffering = buffering,
+                    positionMs = posMs,
+                    durationMs = durMs,
+                    isLiked = meta?.liked == true,
+                    canPrevious = connection.canSkipPrevious.value,
+                    canNext = connection.canSkipNext.value,
+                    queue = queueTracks,
+                    currentQueueIndex = winIdx,
+                    lyrics = lyrics,
+                )
+                if (track != null) {
+                    lastRequestedTrack = track
+                    if (playing) {
+                        _activeIssue.value = null
+                        lastFailoverTrackId = null
+                    }
+                    AutoPresetEngine.getInstance().updateMediaMetadata(track.title, track.artist, track.album, null)
+                    AudioCaptureService.sInstance?.updateIntegratedMusicMetadata(
+                        track.artist, track.title, durMs, posMs, playing,
+                    )
+                    if (playing && !track.artworkUrl.isNullOrBlank()) {
+                        val artwork = loadArtworkBitmap(applicationContext, track.artworkUrl)
+                        MainViewModel.instance?.setMusicArtwork(artwork)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun observeSimpMusicState(applicationContext: Context) {
         if (simpMetadataJob?.isActive == true) return
         simpMetadataJob = applicationScope.launch {
             combine(
                 simpHandler.nowPlayingState,
-                simpHandler.controlState.map { it.isPlaying }.distinctUntilChanged(),
-            ) { track, playing -> track to playing }.collectLatest { (track, playing) ->
+                simpHandler.controlState,
+                simpHandler.simpleMediaState,
+                simpHandler.queueData,
+            ) { nowPlaying, controls, mediaState, qData ->
+                Pair(nowPlaying to controls, mediaState to qData)
+            }.collectLatest { (npCtrl, stateQueue) ->
                 if (_activeEngine.value != MusicEngine.SIMPMUSIC) return@collectLatest
-                val metadata = track.mediaItem.metadata
-                if (AudioCaptureService.sInstance?.captureSource == AudioCaptureService.CaptureSource.SIMPMUSIC) {
-                    AutoPresetEngine.getInstance().updateMediaMetadata(
-                        metadata.title,
-                        metadata.artist,
-                        metadata.albumTitle,
-                        null,
+                val (nowPlaying, controls) = npCtrl
+                val (mediaState, qData) = stateQueue
+                val mediaId = nowPlaying.mediaItem.mediaId
+                val meta = nowPlaying.mediaItem.metadata
+                val track = if (mediaId.isNotBlank()) {
+                    UnifiedTrack(
+                        id = mediaId,
+                        title = meta.title.orEmpty().ifBlank { nowPlaying.track?.title.orEmpty() },
+                        artist = meta.artist.orEmpty().ifBlank {
+                            nowPlaying.track?.artists?.joinToString(", ") { it.name }.orEmpty()
+                        },
+                        album = meta.albumTitle,
+                        artworkUrl = meta.artworkUri ?: nowPlaying.track?.thumbnails?.lastOrNull()?.url,
+                        durationSec = nowPlaying.track?.durationSeconds ?: 0,
+                    )
+                } else null
+                val queueTracks = qData?.data?.listTracks.orEmpty().map { t ->
+                    UnifiedTrack(
+                        id = t.videoId,
+                        title = t.title,
+                        artist = t.artists?.joinToString(", ") { it.name }.orEmpty(),
+                        album = t.album?.name,
+                        artworkUrl = t.thumbnails?.lastOrNull()?.url,
+                        durationSec = t.durationSeconds ?: 0,
                     )
                 }
-                if (playing) {
-                    val artwork = loadArtworkBitmap(applicationContext, metadata.artworkUri)
-                    MainViewModel.instance?.setMusicArtwork(artwork)
+                val durMs = runCatching { simpHandler.getPlayerDuration() }.getOrDefault(0L)
+                    .takeIf { it > 0L } ?: ((track?.durationSec ?: 0) * 1000L)
+                val posMs = runCatching { simpHandler.getProgress() }.getOrDefault(0L).coerceAtLeast(0L)
+                val isBuffering = mediaState is SimpleMediaState.Buffering || mediaState is SimpleMediaState.Loading
+                _playbackState.value = UnifiedPlaybackState(
+                    track = track,
+                    isPlaying = controls.isPlaying,
+                    isBuffering = isBuffering,
+                    positionMs = posMs,
+                    durationMs = durMs,
+                    isLiked = controls.isLiked,
+                    canPrevious = controls.isPreviousAvailable,
+                    canNext = controls.isNextAvailable,
+                    queue = queueTracks,
+                    currentQueueIndex = runCatching { simpHandler.currentOrderIndex() }.getOrDefault(-1),
+                    lyrics = null,
+                )
+                if (track != null) {
+                    lastRequestedTrack = track
+                    if (controls.isPlaying) {
+                        _activeIssue.value = null
+                    }
+                    AutoPresetEngine.getInstance().updateMediaMetadata(track.title, track.artist, track.album, null)
+                    AudioCaptureService.sInstance?.updateIntegratedMusicMetadata(
+                        track.artist, track.title, durMs, posMs, controls.isPlaying,
+                    )
+                    if (controls.isPlaying && !track.artworkUrl.isNullOrBlank()) {
+                        val artwork = loadArtworkBitmap(applicationContext, track.artworkUrl)
+                        MainViewModel.instance?.setMusicArtwork(artwork)
+                    }
                 }
             }
         }
@@ -302,6 +538,14 @@ class NativeMusicFeature(
                     return@collectLatest
                 }
                 if (_activeEngine.value != MusicEngine.JUSPLAYER) return@collectLatest
+                val failingTrack = _playbackState.value.track ?: lastRequestedTrack
+                // True automatic seamless failover: immediately play the same track on SimpMusic without interrupting the user
+                if (_autoFailoverEnabled.value && failingTrack != null && lastFailoverTrackId != failingTrack.id) {
+                    lastFailoverTrackId = failingTrack.id
+                    Log.w(TAG, "JusPlayer error (${issue.message}) on ${failingTrack.id} — auto-failing over to SimpMusic")
+                    switchEngineAndContinue(MusicEngine.SIMPMUSIC, explicitTrack = failingTrack)
+                    return@collectLatest
+                }
                 _activeIssue.value = MusicEngineIssue(
                     engine = MusicEngine.JUSPLAYER,
                     title = issue.title,
@@ -309,17 +553,307 @@ class NativeMusicFeature(
                     message = issue.message,
                     timestampMs = issue.timestampMs,
                 )
-                // Auto-failover on repeated failures so playback stays resilient
-                if (_autoFailoverEnabled.value && issue.consecutiveCount >= 2) {
-                    val query = listOfNotNull(issue.title, issue.artist).joinToString(" ").trim()
-                    selectEngine(MusicEngine.SIMPMUSIC, carryTrackQuery = query.ifBlank { null })
-                    Toast.makeText(
-                        app,
-                        "JusPlayer hit a playback error — switched seamlessly to SimpMusic",
-                        Toast.LENGTH_LONG,
-                    ).show()
+            }
+        }
+    }
+
+    private fun loadHomeFeed(force: Boolean = false) {
+        if (!force && _shelves.value.isNotEmpty()) return
+        homeJob?.cancel()
+        homeJob = applicationScope.launch {
+            _isHomeLoading.value = true
+            _homeError.value = null
+            val loaded = withContext(Dispatchers.IO) {
+                fetchHomeFromJusPlayer().ifEmpty { fetchHomeFromSimpMusic() }
+            }
+            if (loaded.isNotEmpty()) {
+                _shelves.value = loaded
+            } else {
+                _homeError.value = "Couldn't load recommendations — search any song above"
+            }
+            _isHomeLoading.value = false
+        }
+    }
+
+    private suspend fun fetchHomeFromJusPlayer(): List<UnifiedShelf> =
+        runCatching {
+            val page = YouTube.home().getOrNull() ?: return emptyList()
+            page.sections.mapNotNull { section ->
+                val tracks = section.items.filterIsInstance<SongItem>().map { item ->
+                    UnifiedTrack(
+                        id = item.id,
+                        title = item.title,
+                        artist = item.artists.joinToString(", ") { it.name },
+                        album = item.album?.name,
+                        artworkUrl = item.thumbnail,
+                        durationSec = item.duration ?: 0,
+                    )
+                }
+                if (tracks.isEmpty()) null else UnifiedShelf(section.title, tracks)
+            }
+        }.getOrElse {
+            Log.w(TAG, "JusPlayer home fetch failed, will try SimpMusic", it)
+            emptyList()
+        }
+
+    private suspend fun fetchHomeFromSimpMusic(): List<UnifiedShelf> =
+        runCatching {
+            val res = simpHomeRepo.getHomeData(params = null, viewString = "views", songString = "Song").lastOrNull()
+            val items = (res as? Resource.Success)?.data?.second.orEmpty()
+            items.mapNotNull { homeItem ->
+                val tracks = homeItem.contents.filterNotNull().mapNotNull { c ->
+                    val vid = c.videoId?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    UnifiedTrack(
+                        id = vid,
+                        title = c.title,
+                        artist = c.artists?.joinToString(", ") { it.name }.orEmpty(),
+                        album = c.album?.name,
+                        artworkUrl = c.thumbnails.lastOrNull()?.url,
+                        durationSec = c.durationSeconds ?: 0,
+                    )
+                }
+                if (tracks.isEmpty()) null else UnifiedShelf(homeItem.title, tracks)
+            }
+        }.getOrElse {
+            Log.w(TAG, "SimpMusic home fetch failed", it)
+            emptyList()
+        }
+
+    private fun performSearch(query: String, immediate: Boolean) {
+        _searchQuery.value = query
+        searchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            _searchResults.value = emptyList()
+            _isSearching.value = false
+            return
+        }
+        searchJob = applicationScope.launch {
+            if (!immediate) delay(320)
+            _isSearching.value = true
+            val found = withContext(Dispatchers.IO) {
+                if (_activeEngine.value == MusicEngine.JUSPLAYER) {
+                    searchJusPlayer(trimmed).ifEmpty { searchSimpMusic(trimmed) }
+                } else {
+                    searchSimpMusic(trimmed).ifEmpty { searchJusPlayer(trimmed) }
                 }
             }
+            _searchResults.value = found
+            _isSearching.value = false
+        }
+    }
+
+    private suspend fun searchJusPlayer(query: String): List<UnifiedTrack> =
+        runCatching {
+            val res = YouTube.search(query, YouTube.SearchFilter.FILTER_SONG).getOrNull() ?: return emptyList()
+            res.items.filterIsInstance<SongItem>().map { item ->
+                UnifiedTrack(
+                    id = item.id,
+                    title = item.title,
+                    artist = item.artists.joinToString(", ") { it.name },
+                    album = item.album?.name,
+                    artworkUrl = item.thumbnail,
+                    durationSec = item.duration ?: 0,
+                )
+            }
+        }.getOrDefault(emptyList())
+
+    private suspend fun searchSimpMusic(query: String): List<UnifiedTrack> =
+        runCatching {
+            val res = simpSearchRepo.getSearchDataSong(query).lastOrNull()
+            val songs = (res as? Resource.Success)?.data.orEmpty()
+            songs.map { s ->
+                UnifiedTrack(
+                    id = s.videoId,
+                    title = s.title.orEmpty(),
+                    artist = s.artists?.joinToString(", ") { it.name }.orEmpty(),
+                    album = s.album?.name,
+                    artworkUrl = s.thumbnails?.lastOrNull()?.url,
+                    durationSec = s.durationSeconds ?: 0,
+                )
+            }
+        }.getOrDefault(emptyList())
+
+    private fun playTrack(track: UnifiedTrack, contextList: List<UnifiedTrack>) {
+        lastRequestedTrack = track
+        _activeIssue.value = null
+        JusPlayerHostBridge.clearPlaybackIssue()
+        _playbackState.value = _playbackState.value.copy(
+            track = track,
+            isBuffering = true,
+            positionMs = 0L,
+            durationMs = (track.durationSec * 1000L).coerceAtLeast(0L),
+        )
+        when (_activeEngine.value) {
+            MusicEngine.JUSPLAYER -> playTrackOnJusPlayer(track, contextList)
+            MusicEngine.SIMPMUSIC -> playTrackOnSimpMusic(track, contextList)
+        }
+    }
+
+    private fun playTrackOnJusPlayer(track: UnifiedTrack, contextList: List<UnifiedTrack>) {
+        val conn = _jusPlayerConnection.value
+        if (conn == null) {
+            pendingTrackForJusPlayer = track
+            owner?.let { ensureJusPlayerBound(it) }
+            return
+        }
+        val meta = MediaMetadata(
+            id = track.id,
+            title = track.title,
+            artists = listOf(MediaMetadata.Artist(id = null, name = track.artist.ifBlank { "Unknown Artist" })),
+            duration = track.durationSec.takeIf { it > 0 } ?: -1,
+            thumbnailUrl = track.artworkUrl,
+            album = track.album?.let { MediaMetadata.Album(id = "", title = it) },
+        )
+        conn.playQueue(YouTubeQueue.radio(meta))
+    }
+
+    private fun playTrackOnSimpMusic(track: UnifiedTrack, contextList: List<UnifiedTrack>) {
+        if (!simpServiceStarted) {
+            pendingTrackForSimpMusic = track
+            owner?.let { ensureSimpMusicBound(it) }
+            return
+        }
+        val simpTrack = track.toSimpTrack()
+        val list = ArrayList(
+            if (contextList.isNotEmpty() && contextList.any { it.id == track.id }) {
+                contextList.map { it.toSimpTrack() }
+            } else {
+                listOf(simpTrack)
+            },
+        )
+        simpHandler.setQueueData(
+            QueueData.Data(
+                listTracks = list,
+                firstPlayedTrack = simpTrack,
+                playlistId = "RDAMVM${track.id}",
+                playlistName = track.title,
+                playlistType = PlaylistType.RADIO,
+                continuation = null,
+            ),
+        )
+        simpViewModel.loadMediaItemFromTrack(simpTrack, Config.SONG_CLICK)
+    }
+
+    private fun UnifiedTrack.toSimpTrack(): Track =
+        Track(
+            album = album?.let { SimpAlbum(id = "", name = it) },
+            artists = listOf(SimpArtist(id = "", name = artist.ifBlank { "Unknown Artist" })),
+            duration = if (durationSec > 0) "%d:%02d".format(durationSec / 60, durationSec % 60) else null,
+            durationSeconds = durationSec.takeIf { it > 0 },
+            isAvailable = true,
+            isExplicit = false,
+            likeStatus = null,
+            thumbnails = artworkUrl?.let { listOf(SimpThumbnail(height = 512, url = it, width = 512)) },
+            title = title,
+            videoId = id,
+            videoType = null,
+            category = "Song",
+            feedbackTokens = null,
+            resultType = "song",
+        )
+
+    private fun switchEngineAndContinue(target: MusicEngine, explicitTrack: UnifiedTrack? = null) {
+        val trackToCarry = explicitTrack ?: _playbackState.value.track ?: lastRequestedTrack
+        val wasPlayingOrCarry = explicitTrack != null || _playbackState.value.isPlaying || _playbackState.value.isBuffering
+        selectEngine(target, carryTrackQuery = null)
+        if (trackToCarry != null && wasPlayingOrCarry) {
+            playTrack(trackToCarry, _playbackState.value.queue)
+        }
+    }
+
+    override fun selectEngine(engine: MusicEngine, carryTrackQuery: String?) {
+        val previous = _activeEngine.value
+        if (previous == engine) {
+            if (!carryTrackQuery.isNullOrBlank()) performSearch(carryTrackQuery, immediate = true)
+            return
+        }
+
+        // Pause outgoing engine cleanly so audio never overlaps
+        if (previous == MusicEngine.JUSPLAYER) {
+            runCatching { _jusPlayerConnection.value?.player?.pause() }
+        } else if (simpServiceStarted) {
+            applicationScope.launch {
+                if (simpHandler.controlState.value.isPlaying) {
+                    runCatching { simpHandler.onPlayerEvent(PlayerEvent.PlayPause) }
+                }
+            }
+        }
+
+        _activeEngine.value = engine
+        _activeIssue.value = null
+        JusPlayerHostBridge.clearPlaybackIssue()
+        prefs.edit { putString(KEY_ACTIVE_ENGINE, engine.name) }
+        owner?.let { act ->
+            when (engine) {
+                MusicEngine.JUSPLAYER -> ensureJusPlayerBound(act)
+                MusicEngine.SIMPMUSIC -> ensureSimpMusicBound(act)
+            }
+        }
+        onSourceSelected()
+        if (!carryTrackQuery.isNullOrBlank()) {
+            performSearch(carryTrackQuery, immediate = true)
+        }
+    }
+
+    override fun setAutoFailover(enabled: Boolean) {
+        _autoFailoverEnabled.value = enabled
+        prefs.edit { putBoolean(KEY_AUTO_FAILOVER, enabled) }
+    }
+
+    override fun dismissIssue() {
+        _activeIssue.value = null
+        JusPlayerHostBridge.clearPlaybackIssue()
+    }
+
+    override fun openYouTubeMusicLogin() {
+        googleAuth.openLogin()
+    }
+
+    override fun signOutGoogle() {
+        googleAuth.signOut()
+    }
+
+    override fun detach(activity: ComponentActivity) {
+        if (owner !== activity) return
+        positionTickerJob?.cancel()
+        jusBinding?.let {
+            try { activity.unbindService(it) } catch (_: IllegalArgumentException) {}
+        }
+        jusBinding = null
+        jusServiceBound = false
+        _jusPlayerConnection.value?.dispose()
+        _jusPlayerConnection.value = null
+
+        simpBinding?.let {
+            try { activity.unbindService(it) } catch (_: IllegalArgumentException) {}
+        }
+        simpBinding = null
+        simpServiceStarted = false
+        activityModule?.let { unloadKoinModules(it) }
+        activityModule = null
+        owner = null
+        openMusic = null
+    }
+
+    override fun onSourceSelected() {
+        val track = _playbackState.value.track ?: return
+        AutoPresetEngine.getInstance().updateMediaMetadata(track.title, track.artist, track.album, null)
+    }
+
+    override fun onIntent(intent: Intent) {
+        if (intent.action == "androidx.car.app.media.action.SHOW_MEDIA_PLAYBACK" ||
+            intent.getBooleanExtra(JusPlayerHostBridge.EXTRA_OPEN_MUSIC, false)
+        ) {
+            openMusic?.invoke()
+            return
+        }
+        val data = intent.data ?: intent.getStringExtra(Intent.EXTRA_TEXT)?.toUri() ?: return
+        if (data.scheme == "glyphix") return
+        val videoId = data.getQueryParameter("v") ?: data.lastPathSegment?.takeIf { it.length == 11 }
+        if (!videoId.isNullOrBlank()) {
+            openMusic?.invoke()
+            playTrack(UnifiedTrack(id = videoId, title = "Shared Track", artist = "YouTube Music"), emptyList())
         }
     }
 
@@ -341,504 +875,203 @@ class NativeMusicFeature(
         }
     }
 
-    private fun currentJusPlayerTrackQuery(): String? {
-        val meta = _jusPlayerConnection.value?.service?.currentMediaMetadata?.value ?: return null
-        return listOfNotNull(
-            meta.title.takeIf { it.isNotBlank() },
-            meta.artists.firstOrNull()?.name?.takeIf { it.isNotBlank() },
-        ).joinToString(" ").trim().takeIf { it.isNotBlank() }
-    }
-
-    private fun currentSimpMusicTrackQuery(): String? {
-        val meta = simpHandler.nowPlayingState.value.mediaItem.metadata
-        return listOfNotNull(
-            meta.title?.takeIf { it.isNotBlank() },
-            meta.artist?.takeIf { it.isNotBlank() },
-        ).joinToString(" ").trim().takeIf { it.isNotBlank() }
-    }
-
-    override fun selectEngine(engine: MusicEngine, carryTrackQuery: String?) {
-        val previous = _activeEngine.value
-        if (previous == engine) {
-            if (!carryTrackQuery.isNullOrBlank()) {
-                handoffQueryToEngine(engine, carryTrackQuery)
-            }
-            return
-        }
-
-        // Pause outgoing engine cleanly so audio sources never overlap
-        if (previous == MusicEngine.JUSPLAYER) {
-            runCatching { _jusPlayerConnection.value?.player?.pause() }
-        } else {
-            applicationScope.launch {
-                if (simpHandler.controlState.value.isPlaying) {
-                    runCatching { simpHandler.onPlayerEvent(PlayerEvent.PlayPause) }
-                }
-            }
-        }
-
-        _activeEngine.value = engine
-        _activeIssue.value = null
-        JusPlayerHostBridge.clearPlaybackIssue()
-        prefs.edit { putString(KEY_ACTIVE_ENGINE, engine.name) }
-        owner?.let { act ->
-            when (engine) {
-                MusicEngine.JUSPLAYER -> ensureJusPlayerBound(act)
-                MusicEngine.SIMPMUSIC -> ensureSimpMusicBound(act)
-            }
-        }
-        onSourceSelected()
-
-        if (!carryTrackQuery.isNullOrBlank()) {
-            handoffQueryToEngine(engine, carryTrackQuery)
-        }
-    }
-
-    private fun handoffQueryToEngine(engine: MusicEngine, query: String) {
-        when (engine) {
-            MusicEngine.JUSPLAYER -> {
-                val nextId = (_jusSearchRequest.value?.first ?: 0) + 1
-                _jusSearchRequest.value = nextId to query
-            }
-            MusicEngine.SIMPMUSIC -> {
-                // Deliver YouTube Music search URI to SimpMusic so user lands right on the track
-                val searchUri = "https://music.youtube.com/search?q=${android.net.Uri.encode(query)}".toUri()
-                runCatching {
-                    simpViewModel.setIntent(GenericIntent(Intent.ACTION_VIEW, searchUri.toKmpUriOrNull(), null))
-                }
-            }
-        }
-    }
-
-    override fun setAutoFailover(enabled: Boolean) {
-        _autoFailoverEnabled.value = enabled
-        prefs.edit { putBoolean(KEY_AUTO_FAILOVER, enabled) }
-    }
-
-    override fun dismissIssue() {
-        _activeIssue.value = null
-        JusPlayerHostBridge.clearPlaybackIssue()
-    }
-
-    override fun openYouTubeMusicLogin() {
-        openMusic?.invoke()
+    private fun togglePlayPause() {
         if (_activeEngine.value == MusicEngine.JUSPLAYER) {
-            _jusOpenLoginCounter.value += 1
+            val player = _jusPlayerConnection.value?.player ?: return
+            if (player.isPlaying) player.pause() else player.play()
+        } else if (simpServiceStarted) {
+            applicationScope.launch { runCatching { simpHandler.onPlayerEvent(PlayerEvent.PlayPause) } }
         }
     }
 
-    override fun detach(activity: ComponentActivity) {
-        if (owner !== activity) return
-        jusBinding?.let {
-            try { activity.unbindService(it) } catch (_: IllegalArgumentException) {}
+    private fun skipNext() {
+        if (_activeEngine.value == MusicEngine.JUSPLAYER) {
+            _jusPlayerConnection.value?.seekToNext()
+        } else if (simpServiceStarted) {
+            applicationScope.launch { runCatching { simpHandler.onPlayerEvent(PlayerEvent.Next) } }
         }
-        jusBinding = null
-        jusServiceBound = false
-        _jusPlayerConnection.value?.dispose()
-        _jusPlayerConnection.value = null
-
-        simpBinding?.let {
-            try { activity.unbindService(it) } catch (_: IllegalArgumentException) {}
-        }
-        simpBinding = null
-        simpServiceStarted = false
-        activityModule?.let { unloadKoinModules(it) }
-        activityModule = null
-        owner = null
-        openMusic = null
     }
 
-    override fun onSourceSelected() {
-        when (_activeEngine.value) {
-            MusicEngine.JUSPLAYER -> {
-                val meta = _jusPlayerConnection.value?.service?.currentMediaMetadata?.value ?: return
-                AutoPresetEngine.getInstance().updateMediaMetadata(
-                    meta.title,
-                    meta.artists.joinToString(", ") { it.name },
-                    meta.album?.title,
-                    null,
-                )
+    private fun skipPrevious() {
+        if (_activeEngine.value == MusicEngine.JUSPLAYER) {
+            _jusPlayerConnection.value?.seekToPrevious()
+        } else if (simpServiceStarted) {
+            applicationScope.launch { runCatching { simpHandler.onPlayerEvent(PlayerEvent.Previous) } }
+        }
+    }
+
+    private fun seekTo(positionMs: Long) {
+        if (_activeEngine.value == MusicEngine.JUSPLAYER) {
+            _jusPlayerConnection.value?.player?.seekTo(positionMs)
+        } else if (simpServiceStarted) {
+            val dur = _playbackState.value.durationMs.coerceAtLeast(1L)
+            val pct = ((positionMs.toFloat() / dur.toFloat()) * 100f).coerceIn(0f, 100f)
+            applicationScope.launch { runCatching { simpHandler.onPlayerEvent(PlayerEvent.UpdateProgress(pct)) } }
+        }
+    }
+
+    private fun toggleLike() {
+        if (_activeEngine.value == MusicEngine.JUSPLAYER) {
+            _jusPlayerConnection.value?.toggleLike()
+        } else if (simpServiceStarted) {
+            applicationScope.launch { runCatching { simpHandler.onPlayerEvent(PlayerEvent.ToggleLike) } }
+        }
+    }
+
+    private fun playQueueIndex(index: Int) {
+        if (_activeEngine.value == MusicEngine.JUSPLAYER) {
+            val player = _jusPlayerConnection.value?.player ?: return
+            if (index in 0 until player.mediaItemCount) {
+                player.seekToDefaultPosition(index)
+                player.play()
             }
-            MusicEngine.SIMPMUSIC -> {
-                val meta = simpHandler.nowPlayingState.value.mediaItem.metadata
-                AutoPresetEngine.getInstance().updateMediaMetadata(
-                    meta.title,
-                    meta.artist,
-                    meta.albumTitle,
-                    null,
-                )
-            }
+        } else if (simpServiceStarted) {
+            runCatching { simpHandler.playMediaItemInMediaSource(index) }
         }
     }
 
-    override fun onIntent(intent: Intent) {
-        if (intent.action == "androidx.car.app.media.action.SHOW_MEDIA_PLAYBACK" ||
-            intent.getBooleanExtra(JusPlayerHostBridge.EXTRA_OPEN_MUSIC, false)
-        ) {
-            openMusic?.invoke()
-            return
-        }
-        val data = intent.data ?: intent.getStringExtra(Intent.EXTRA_TEXT)?.toUri() ?: return
-        if (data.scheme == "glyphix") return
-        openMusic?.invoke()
-        if (_activeEngine.value == MusicEngine.SIMPMUSIC) {
-            simpViewModel.setIntent(GenericIntent(intent.action, data.toKmpUriOrNull(), intent.type))
+    private fun toggleGlyphSyncForMusic() {
+        val svc = AudioCaptureService.sInstance
+        val vm = MainViewModel.instance
+        if (svc == null || vm == null) return
+        val synced = svc.isVisualizerRunning &&
+            (svc.captureSource == AudioCaptureService.CaptureSource.SIMPMUSIC ||
+                svc.captureSource == AudioCaptureService.CaptureSource.SMART)
+        if (synced) {
+            svc.stopVisualizer()
+        } else {
+            vm.setCaptureSource(AudioCaptureService.CaptureSource.SIMPMUSIC)
+            svc.setCaptureSource(AudioCaptureService.CaptureSource.SIMPMUSIC)
+            svc.startVisualizer()
         }
     }
 
     @Composable
     override fun Screen(modifier: Modifier) {
         val engine by activeEngine.collectAsStateWithLifecycle()
+        val playback by _playbackState.collectAsStateWithLifecycle()
+        val account by googleAccount.collectAsStateWithLifecycle()
         val issue by activeIssue.collectAsStateWithLifecycle()
-        val jpConnection by _jusPlayerConnection.collectAsStateWithLifecycle()
-        val openLoginReq by _jusOpenLoginCounter.collectAsStateWithLifecycle()
-        val searchReq by _jusSearchRequest.collectAsStateWithLifecycle()
-        val hostActivity = owner
+        val shelves by _shelves.collectAsStateWithLifecycle()
+        val isHomeLoading by _isHomeLoading.collectAsStateWithLifecycle()
+        val homeError by _homeError.collectAsStateWithLifecycle()
+        val query by _searchQuery.collectAsStateWithLifecycle()
+        val searchResults by _searchResults.collectAsStateWithLifecycle()
+        val isSearching by _isSearching.collectAsStateWithLifecycle()
+        val library by _libraryTracks.collectAsStateWithLifecycle()
 
-        Column(modifier = modifier.fillMaxSize()) {
-            // Sleek Nothing-style dual-engine switcher bar
-            DualEngineSwitchBar(
-                activeEngine = engine,
-                hasIssue = issue != null,
-                onSelectEngine = { target ->
-                    val carry = if (target == MusicEngine.SIMPMUSIC) currentJusPlayerTrackQuery() else currentSimpMusicTrackQuery()
-                    selectEngine(target, carryTrackQuery = carry)
-                },
-            )
+        val vm = MainViewModel.instance
+        val isRunning by (vm?.runningState ?: remember { MutableStateFlow(false) }).collectAsStateWithLifecycle()
+        val captureSource by (vm?.captureSource ?: remember { MutableStateFlow(AudioCaptureService.CaptureSource.SMART) })
+            .collectAsStateWithLifecycle()
+        val isGlyphSynced = isRunning &&
+            (captureSource == AudioCaptureService.CaptureSource.SIMPMUSIC ||
+                captureSource == AudioCaptureService.CaptureSource.SMART)
 
-            // Non-intrusive failover banner whenever JusPlayer reports a playback/stream issue
-            AnimatedVisibility(
-                visible = issue != null && engine == MusicEngine.JUSPLAYER,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                issue?.let { currentIssue ->
-                    FailoverRecoveryBanner(
-                        issue = currentIssue,
-                        onSwitchToSimpMusic = {
-                            val query = listOfNotNull(currentIssue.title, currentIssue.artist).joinToString(" ").trim()
-                            selectEngine(MusicEngine.SIMPMUSIC, carryTrackQuery = query.ifBlank { null })
-                        },
-                        onDismiss = { dismissIssue() },
-                    )
-                }
-            }
-
-            // Native full-featured embedded music UI (JusPlayer primary <-> SimpMusic fallback)
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                Crossfade(targetState = engine, label = "music_engine_crossfade") { active ->
-                    when (active) {
-                        MusicEngine.JUSPLAYER -> {
-                            if (hostActivity != null) {
-                                JusPlayerEmbeddedHost(
-                                    hostActivity = hostActivity,
-                                    database = jusEntryPoint.database(),
-                                    downloadUtil = jusEntryPoint.downloadUtil(),
-                                    syncUtils = jusEntryPoint.syncUtils(),
-                                    playerConnection = jpConnection,
-                                    inheritHostTheme = true,
-                                    openLoginRequest = openLoginReq,
-                                    searchQueryRequest = searchReq,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                        }
-                        MusicEngine.SIMPMUSIC -> {
-                            SimpMusicApp(
-                                viewModel = simpViewModel,
-                                inheritHostTheme = true,
-                            )
-                        }
-                    }
-                }
-            }
+        LaunchedEffect(Unit) {
+            loadHomeFeed(force = false)
         }
+
+        GlyphixMusicScreen(
+            activeEngine = engine,
+            playback = playback,
+            googleAccount = account,
+            issue = issue,
+            isGlyphSynced = isGlyphSynced,
+            shelves = shelves,
+            isHomeLoading = isHomeLoading,
+            homeError = homeError,
+            searchQuery = query,
+            searchResults = searchResults,
+            isSearching = isSearching,
+            libraryTracks = library,
+            onSearchQueryChange = { performSearch(it, immediate = false) },
+            onSubmitSearch = { performSearch(it, immediate = true) },
+            onRefreshHome = { loadHomeFeed(force = true) },
+            onPlayTrack = { track, list -> playTrack(track, list) },
+            onPlayQueueIndex = { playQueueIndex(it) },
+            onPlayPause = { togglePlayPause() },
+            onNext = { skipNext() },
+            onPrevious = { skipPrevious() },
+            onSeekTo = { seekTo(it) },
+            onToggleLike = { toggleLike() },
+            onToggleGlyphSync = { toggleGlyphSyncForMusic() },
+            onSelectEngine = { target -> switchEngineAndContinue(target) },
+            onOpenGoogleLogin = { openYouTubeMusicLogin() },
+            onDismissIssue = { dismissIssue() },
+            modifier = modifier,
+        )
     }
 
     @Composable
     override fun Player(modifier: Modifier, onOpenMusic: () -> Unit) {
+        val playback by _playbackState.collectAsStateWithLifecycle()
         val engine by activeEngine.collectAsStateWithLifecycle()
-        when (engine) {
-            MusicEngine.JUSPLAYER -> JusPlayerMiniBar(modifier, onOpenMusic)
-            MusicEngine.SIMPMUSIC -> SimpMusicMiniBar(modifier, onOpenMusic)
-        }
-    }
+        val track = playback.track ?: return
 
-    @Composable
-    private fun JusPlayerMiniBar(modifier: Modifier, onOpenMusic: () -> Unit) {
-        val connection by _jusPlayerConnection.collectAsStateWithLifecycle()
-        val conn = connection ?: return
-        val metadata by conn.service.currentMediaMetadata.collectAsStateWithLifecycle()
-        val isPlaying by conn.isPlaying.collectAsStateWithLifecycle()
-        val canPrev by conn.canSkipPrevious.collectAsStateWithLifecycle()
-        val canNext by conn.canSkipNext.collectAsStateWithLifecycle()
-        val meta = metadata ?: return
-
-        UnifiedMiniPlayerSurface(
-            modifier = modifier,
-            title = meta.title,
-            artist = meta.artists.joinToString(", ") { it.name },
-            artworkUrl = meta.thumbnailUrl,
-            engineBadge = "JP",
-            isPlaying = isPlaying,
-            canPrevious = canPrev,
-            canNext = canNext,
-            onOpenMusic = onOpenMusic,
-            onPrevious = { conn.seekToPrevious() },
-            onPlayPause = {
-                if (conn.player.isPlaying) {
-                    conn.player.pause()
-                } else {
-                    conn.player.play()
-                }
-            },
-            onNext = { conn.seekToNext() },
-            onQuickSwitchEngine = {
-                selectEngine(MusicEngine.SIMPMUSIC, carryTrackQuery = currentJusPlayerTrackQuery())
-                onOpenMusic()
-            },
-        )
-    }
-
-    @Composable
-    private fun SimpMusicMiniBar(modifier: Modifier, onOpenMusic: () -> Unit) {
-        val track by simpHandler.nowPlayingState.collectAsStateWithLifecycle()
-        val controls by simpHandler.controlState.collectAsStateWithLifecycle()
-        val scope = rememberCoroutineScope()
-        if (track.mediaItem.mediaId.isBlank()) return
-
-        UnifiedMiniPlayerSurface(
-            modifier = modifier,
-            title = track.mediaItem.metadata.title.orEmpty(),
-            artist = track.mediaItem.metadata.artist.orEmpty(),
-            artworkUrl = track.mediaItem.metadata.artworkUri,
-            engineBadge = "SM",
-            isPlaying = controls.isPlaying,
-            canPrevious = controls.isPreviousAvailable,
-            canNext = controls.isNextAvailable,
-            onOpenMusic = onOpenMusic,
-            onPrevious = { scope.launch { simpHandler.onPlayerEvent(PlayerEvent.Previous) } },
-            onPlayPause = { scope.launch { simpHandler.onPlayerEvent(PlayerEvent.PlayPause) } },
-            onNext = { scope.launch { simpHandler.onPlayerEvent(PlayerEvent.Next) } },
-            onQuickSwitchEngine = {
-                selectEngine(MusicEngine.JUSPLAYER, carryTrackQuery = currentSimpMusicTrackQuery())
-                onOpenMusic()
-            },
-        )
-    }
-}
-
-@Composable
-private fun DualEngineSwitchBar(
-    activeEngine: MusicEngine,
-    hasIssue: Boolean,
-    onSelectEngine: (MusicEngine) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
         Surface(
-            shape = CircleShape,
+            modifier = modifier
+                .clip(RoundedCornerShape(18.dp))
+                .clickable(onClick = onOpenMusic),
+            shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-            modifier = Modifier.weight(1f),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+            tonalElevation = 4.dp,
         ) {
             Row(
-                modifier = Modifier.padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                MusicEngine.entries.forEach { engine ->
-                    val selected = engine == activeEngine
-                    Surface(
-                        shape = CircleShape,
-                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .clickable { onSelectEngine(engine) },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        when {
-                                            engine == MusicEngine.JUSPLAYER && hasIssue -> MaterialTheme.colorScheme.error
-                                            selected -> MaterialTheme.colorScheme.onPrimary
-                                            else -> MaterialTheme.colorScheme.outline
-                                        },
-                                    ),
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = engine.displayName,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                    fontSize = 12.sp,
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                Box(
+                    modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (!track.artworkUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = track.artworkUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun FailoverRecoveryBanner(
-    issue: MusicEngineIssue,
-    onSwitchToSimpMusic: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.WarningAmber,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "JusPlayer playback hiccup",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                )
-                Text(
-                    text = issue.message,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            FilledTonalButton(
-                onClick = onSwitchToSimpMusic,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-            ) {
-                Text("Use SimpMusic", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            }
-            IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Rounded.Close, contentDescription = "Dismiss", modifier = Modifier.size(16.dp))
-            }
-        }
-    }
-}
-
-@Composable
-private fun UnifiedMiniPlayerSurface(
-    modifier: Modifier,
-    title: String,
-    artist: String,
-    artworkUrl: Any?,
-    engineBadge: String,
-    isPlaying: Boolean,
-    canPrevious: Boolean,
-    canNext: Boolean,
-    onOpenMusic: () -> Unit,
-    onPrevious: () -> Unit,
-    onPlayPause: () -> Unit,
-    onNext: () -> Unit,
-    onQuickSwitchEngine: () -> Unit,
-) {
-    Surface(
-        modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .clickable(onClick = onOpenMusic),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-        tonalElevation = 4.dp,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (artworkUrl != null) {
-                AsyncImage(
-                    model = artworkUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(12.dp)),
-                )
                 Spacer(Modifier.width(10.dp))
-            }
-            Column(Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ) {
-                        Text(
-                            text = engineBadge,
-                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 9.sp,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                        )
-                    }
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = title.ifBlank { "Playing" },
+                        text = track.title,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                    Text(
+                        text = "${track.artist.ifBlank { "Music" }} · ${engine.shortBadge}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Text(
-                    text = artist,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = onQuickSwitchEngine, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.Rounded.SwapHoriz, contentDescription = "Switch Music Engine", modifier = Modifier.size(18.dp))
-            }
-            IconButton(enabled = canPrevious, onClick = onPrevious, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous track")
-            }
-            IconButton(onClick = onPlayPause, modifier = Modifier.size(38.dp)) {
-                Icon(
-                    if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = if (isPlaying) "Pause" else "Play",
-                )
-            }
-            IconButton(enabled = canNext, onClick = onNext, modifier = Modifier.size(36.dp)) {
-                Icon(Icons.Rounded.SkipNext, contentDescription = "Next track")
+                IconButton(onClick = { togglePlayPause() }, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (playback.isPlaying) "Pause" else "Play",
+                    )
+                }
+                IconButton(onClick = { skipNext() }, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Rounded.SkipNext, contentDescription = "Next")
+                }
             }
         }
+    }
+
+    @Composable
+    override fun GlobalOverlays() {
+        googleAuth.LoginDialog(
+            onSignedIn = { loadHomeFeed(force = true) },
+        )
     }
 }

@@ -13,12 +13,12 @@ enum class MusicEngine(
     JUSPLAYER(
         displayName = "JusPlayer",
         shortBadge = "JP",
-        subtitle = "Primary · Dual-Engine YT Music, Local & Subsonic",
+        subtitle = "Primary · Greeny-Goblins",
     ),
     SIMPMUSIC(
         displayName = "SimpMusic",
         shortBadge = "SM",
-        subtitle = "Fallback · YT Music, AutoEq, 8D & SponsorBlock",
+        subtitle = "Fallback · SimpMusic",
     ),
 }
 
@@ -30,11 +30,20 @@ data class MusicEngineIssue(
     val timestampMs: Long = System.currentTimeMillis(),
 )
 
+data class UnifiedGoogleAccount(
+    val isSignedIn: Boolean = false,
+    val displayName: String? = null,
+    val email: String? = null,
+    val avatarUrl: String? = null,
+    val isMusicSynced: Boolean = false,
+)
+
 /** Native dual-engine music integration installed by the integration build's Application. */
 interface MusicFeature {
     val activeEngine: StateFlow<MusicEngine> get() = MutableStateFlow(MusicEngine.JUSPLAYER)
     val autoFailoverEnabled: StateFlow<Boolean> get() = MutableStateFlow(true)
     val activeIssue: StateFlow<MusicEngineIssue?> get() = MutableStateFlow(null)
+    val googleAccount: StateFlow<UnifiedGoogleAccount> get() = MutableStateFlow(UnifiedGoogleAccount())
 
     fun attach(activity: androidx.activity.ComponentActivity, onOpenMusic: () -> Unit) {}
     fun detach(activity: androidx.activity.ComponentActivity) {}
@@ -44,9 +53,11 @@ interface MusicFeature {
     fun setAutoFailover(enabled: Boolean) {}
     fun dismissIssue() {}
     fun openYouTubeMusicLogin() {}
+    fun signOutGoogle() {}
 
     @Composable fun Screen(modifier: Modifier)
     @Composable fun Player(modifier: Modifier, onOpenMusic: () -> Unit)
+    @Composable fun GlobalOverlays() {}
 }
 
 object MusicIntegration {

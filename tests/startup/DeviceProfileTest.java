@@ -20,11 +20,22 @@ public final class DeviceProfileTest {
         }
         equal(DeviceProfile.DEVICE_NP3A, DeviceProfile.detectModel("A059"));
         equal(DeviceProfile.DEVICE_NP3A, DeviceProfile.detectModel("Phone (3a)"));
+        equal(DeviceProfile.DEVICE_NP3A, DeviceProfile.detectDeviceFields("Unknown", "Asteroids", ""));
+        equal(DeviceProfile.DEVICE_NP3A, DeviceProfile.detectDeviceFields("", "", "Asteroids_EEA"));
+        equal(DeviceProfile.DEVICE_NP3APRO, DeviceProfile.detectDeviceFields("Unknown", "AsteroidsPro", ""));
+        equal(DeviceProfile.DEVICE_NP3APRO, DeviceProfile.detectDeviceFields("", "", "AsteroidsPro_IND"));
+        equal(DeviceProfile.DEVICE_NP1, DeviceProfile.detectDeviceFields("", "Spacewar", ""));
+        equal(DeviceProfile.DEVICE_NP2, DeviceProfile.detectDeviceFields("", "Pong", ""));
+        equal(DeviceProfile.DEVICE_NP2A, DeviceProfile.detectDeviceFields("", "Pacman", ""));
+        equal(DeviceProfile.DEVICE_NP2A, DeviceProfile.detectDeviceFields("", "PacmanPro", ""));
+        equal(DeviceProfile.DEVICE_NP3, DeviceProfile.detectDeviceFields("", "Metroid", ""));
         equal(DeviceProfile.DEVICE_NP4A, DeviceProfile.detectModel("A069"));
+        equal(6, DeviceProfile.getLedCount(DeviceProfile.DEVICE_NP4A));
         equal(DeviceProfile.DEVICE_NP4APRO, DeviceProfile.detectModel("A069P"));
         equal("Phone (4a) Pro", DeviceProfile.deviceName(DeviceProfile.DEVICE_NP4APRO));
         equal(169, DeviceProfile.getLedCount(DeviceProfile.DEVICE_NP4APRO));
         equal(13, DeviceProfile.getMatrixWidth(DeviceProfile.DEVICE_NP4APRO));
+        equal(5, DeviceProfile.getLedCount(DeviceProfile.DEVICE_NP4B));
         equal(DeviceProfile.DEVICE_NP1, DeviceProfile.detectModel("A063"));
         equal(DeviceProfile.DEVICE_NP2, DeviceProfile.detectModel("AIN065"));
         equal(DeviceProfile.DEVICE_NP2A, DeviceProfile.detectModel("A142P"));

@@ -349,7 +349,8 @@ fun ProfileScreen(
                         }
                     }
                 } else {
-                    val googleEmail = remember(currentUserId) {
+                    val unifiedGoogle by viewModel.unifiedGoogleAccount.collectAsStateWithLifecycle()
+                    val googleEmail = unifiedGoogle.email ?: remember(currentUserId) {
                         com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.email
                     }
                     MockupCard {

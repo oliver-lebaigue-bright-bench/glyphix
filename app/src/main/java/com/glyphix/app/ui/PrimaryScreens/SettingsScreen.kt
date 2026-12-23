@@ -69,6 +69,7 @@ internal fun SettingsScreen(
     val haptics = LocalHapticFeedback.current
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
     val isAnonymous by viewModel.isAnonymous.collectAsStateWithLifecycle()
+    val unifiedGoogle by viewModel.unifiedGoogleAccount.collectAsStateWithLifecycle()
     val firebaseUser = remember(userProfile, isAnonymous) {
         com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
     }
@@ -90,21 +91,21 @@ internal fun SettingsScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 0. Google Account & Cloud Sync Card
+        // 0. Unified Google Account Card (Glyphix + JusPlayer + SimpMusic)
         AnimatedItem {
             MockupCard {
                 Text(
-                    text = "Account & Cloud Sync",
+                    text = "Google Account",
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.Bold,
-                        fontSize = 19.sp
+                        fontSize = 18.sp
                     ),
                     color = mockupTextColor()
                 )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -117,7 +118,7 @@ internal fun SettingsScreen(
                         modifier = Modifier.size(44.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            val photo = userProfile?.profilePictureUrl ?: firebaseUser?.photoUrl?.toString()
+                            val photo = unifiedGoogle.avatarUrl ?: userProfile?.profilePictureUrl ?: firebaseUser?.photoUrl?.toString()
                             if (!photo.isNullOrBlank()) {
                                 coil3.compose.AsyncImage(
                                     model = photo,
@@ -137,25 +138,31 @@ internal fun SettingsScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = userProfile?.displayName?.takeIf { it.isNotBlank() }
+                            text = unifiedGoogle.displayName?.takeIf { it.isNotBlank() }
+                                ?: userProfile?.displayName?.takeIf { it.isNotBlank() }
                                 ?: firebaseUser?.displayName?.takeIf { it.isNotBlank() }
                                 ?: if (isAnonymous) "Guest Profile" else "Glyphix User",
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                            color = mockupTextColor()
+                            color = mockupTextColor(),
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                         Text(
                             text = if (isAnonymous) {
-                                "Sign in with Google to sync stats, presets & leaderboard"
+                                "One sign-in for Glyphix, JusPlayer & SimpMusic"
                             } else {
-                                firebaseUser?.email?.takeIf { it.isNotBlank() } ?: "Google account linked · Cloud synced"
+                                val email = unifiedGoogle.email ?: firebaseUser?.email
+                                if (!email.isNullOrBlank()) "$email · Synced across Music" else "Synced across Glyphix, JusPlayer & SimpMusic"
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = mockupSubtextColor()
+                            color = mockupSubtextColor(),
+                            maxLines = 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                         )
                     }
                 }
 
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(12.dp))
 
                 if (isAnonymous) {
                     Button(
@@ -177,7 +184,7 @@ internal fun SettingsScreen(
                 } else {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         FilledTonalButton(
                             onClick = {
@@ -187,17 +194,17 @@ internal fun SettingsScreen(
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(14.dp)
                         ) {
-                            Text("Profile", fontWeight = FontWeight.SemiBold)
+                            Text("Profile", fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
                         OutlinedButton(
                             onClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                onGoogleSignIn()
+                                viewModel.signOut()
                             },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(14.dp)
                         ) {
-                            Text("Switch Google")
+                            Text("Sign Out", maxLines = 1)
                         }
                     }
                 }
@@ -213,19 +220,19 @@ internal fun SettingsScreen(
 
                 MockupCard {
                     Text(
-                        text = "Built-in Music Engine",
+                        text = "Music Engine",
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.Bold,
-                            fontSize = 19.sp
+                            fontSize = 18.sp
                         ),
                         color = mockupTextColor()
                     )
                     Text(
-                        text = "Access music right inside Glyphix with instant failover",
+                        text = "Switch playback engine or auto-failover seamlessly",
                         style = MaterialTheme.typography.bodySmall,
                         color = mockupSubtextColor()
                     )
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(12.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -248,38 +255,40 @@ internal fun SettingsScreen(
                                     color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
                                 )
                             ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
+                                Column(modifier = Modifier.padding(10.dp)) {
                                     Text(
                                         text = engine.displayName,
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else mockupTextColor()
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else mockupTextColor(),
+                                        maxLines = 1
                                     )
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        text = if (engine == com.glyphix.app.music.MusicEngine.JUSPLAYER) "Primary · Greeny-Goblins" else "Fallback · SimpMusic",
+                                        text = if (engine == com.glyphix.app.music.MusicEngine.JUSPLAYER) "Primary" else "Fallback",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else mockupSubtextColor()
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else mockupSubtextColor(),
+                                        maxLines = 1
                                     )
                                 }
                             }
                         }
                     }
 
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(12.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(
                                 text = "Auto-failover to SimpMusic",
                                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
                                 color = mockupTextColor()
                             )
                             Text(
-                                text = "Switch automatically if JusPlayer hits repeated playback errors",
+                                text = "Switch automatically if JusPlayer hits a stream error",
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                                 color = mockupSubtextColor()
                             )
@@ -288,21 +297,6 @@ internal fun SettingsScreen(
                             checked = autoFailover,
                             onCheckedChange = { musicFeature.setAutoFailover(it) }
                         )
-                    }
-
-                    Spacer(Modifier.height(12.dp))
-
-                    FilledTonalButton(
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                            musicFeature.openYouTubeMusicLogin()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(Icons.Rounded.LibraryMusic, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Sign in to YouTube Music (Google)", fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

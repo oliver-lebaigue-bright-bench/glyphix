@@ -6,6 +6,7 @@ import android.net.NetworkCapabilities
 import android.os.SystemClock
 import com.glyphix.app.logic.AudioProcessor
 import kotlinx.coroutines.*
+import kotlin.math.abs
 
 /** Owned by the capture service. Only numeric range magnitudes leave the device. */
 class SmartCaptureOrchestrator(private val context: Context, private val playbackEngine: SmartCapturePlaybackEngine) {
@@ -16,6 +17,7 @@ class SmartCaptureOrchestrator(private val context: Context, private val playbac
     }
     private var lookup: Job? = null
     private var key = ""
+    private var activeTitle = ""
     private var duration = 0L
     private var offset = 0L
     private var anchor = 0L
@@ -44,25 +46,43 @@ class SmartCaptureOrchestrator(private val context: Context, private val playbac
         playbackEngine.stop()
         loaded = null
         key = next
+        activeTitle = title
         duration = durationMs
         frames.clear()
         recording = false
         if (next.isEmpty()) return
-        offset = startPositionMs
+        offset = startPositionMs.coerceAtLeast(0L)
         anchor = SystemClock.elapsedRealtime()
         val cached = cache[next]
-        if (cached != null) { loaded = cached; return }
+        if (cached != null) {
+            loaded = cached
+            if (playing && speed == 1f) {
+                playbackEngine.start(cached, position())
+            }
+            return
+        }
         recording = prefs.getBoolean("smart_capture_contribute", false)
         lookup = scope.launch {
             val sequence = repository.fetchLightshow(next, networkAllowed())
             ensureActive()
             synchronized(this@SmartCaptureOrchestrator) {
                 if (key != next) return@synchronized
-                if (sequence != null && sequence.durationMs == durationMs && sequence.frames.first().intensities.size == config.uniqueRanges.size) {
+                if (sequence != null
+                    && abs(sequence.durationMs - durationMs) <= 2000L
+                    && sequence.frames.isNotEmpty()
+                    && sequence.frames.first().intensities.size == config.uniqueRanges.size
+                ) {
                     cache[next] = sequence
                     loaded = sequence
                     recording = false
                     frames.clear()
+                    // Start database lightshow immediately if track is already playing
+                    if (playing && speed == 1f) {
+                        val pos = position().coerceIn(0L, sequence.durationMs)
+                        if (pos < sequence.durationMs) {
+                            playbackEngine.start(sequence, pos)
+                        }
+                    }
                 }
             }
         }
@@ -75,13 +95,33 @@ class SmartCaptureOrchestrator(private val context: Context, private val playbac
         playing = isPlaying
         speed = playbackSpeed
         val seq = loaded
-        if (seq != null && playing && speed == 1f) {
+        if (seq != null && playing && speed == 1f && offset < seq.durationMs) {
             playbackEngine.start(seq, offset)
-        } else playbackEngine.pause()
+        } else {
+            playbackEngine.pause()
+        }
     }
 
     @Synchronized
-    fun isDatabasePlayback(): Boolean = loaded != null && playing && speed == 1f && position() < duration
+    fun isDatabasePlayback(): Boolean {
+        val seq = loaded ?: return false
+        return playing && speed == 1f && position() < seq.durationMs
+    }
+
+    @Synchronized
+    fun statusDescription(hasLiveAudio: Boolean, usingBuiltInMusic: Boolean): String {
+        if (isDatabasePlayback()) {
+            return if (activeTitle.isNotBlank()) "Synced lightshow · $activeTitle" else "Synced lightshow active"
+        }
+        if (usingBuiltInMusic) {
+            return if (activeTitle.isNotBlank()) "Direct audio sync · $activeTitle" else "Direct audio sync · Built-in Music"
+        }
+        return if (hasLiveAudio) {
+            if (activeTitle.isNotBlank()) "Live audio sync · $activeTitle" else "Live audio sync"
+        } else {
+            "Waiting for audio or mic permission"
+        }
+    }
 
     private fun position(): Long = offset + ((SystemClock.elapsedRealtime() - anchor) * speed).toLong()
 
@@ -117,6 +157,7 @@ class SmartCaptureOrchestrator(private val context: Context, private val playbac
     fun onPlaybackStopped() {
         finishRecording()
         key = ""
+        activeTitle = ""
         loaded = null
         playing = false
         lookup?.cancel()

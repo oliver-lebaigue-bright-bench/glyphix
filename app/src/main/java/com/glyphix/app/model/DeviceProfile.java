@@ -27,7 +27,20 @@ public final class DeviceProfile {
         if (android.os.Build.VERSION.SDK_INT < 31) {
             return DEVICE_UNKNOWN;
         }
-        return detectModel(android.os.Build.MODEL);
+        return detectDeviceFields(android.os.Build.MODEL, android.os.Build.DEVICE, android.os.Build.PRODUCT);
+    }
+
+    /** Matches model first, then falls back to Nothing hardware codenames in DEVICE / PRODUCT. */
+    public static int detectDeviceFields(String model, String device, String product) {
+        int byModel = detectModel(model);
+        if (byModel != DEVICE_UNKNOWN) {
+            return byModel;
+        }
+        int byDevice = detectCodename(device);
+        if (byDevice != DEVICE_UNKNOWN) {
+            return byDevice;
+        }
+        return detectCodename(product);
     }
 
     /** Exact model aliases prevent a Pro suffix or unrelated model matching another phone. */
@@ -45,6 +58,21 @@ public final class DeviceProfile {
             case "A024", "23112", "PHONE3" -> DEVICE_NP3;
             case "25131", "26111", "PHONE4B" -> DEVICE_NP4B;
             default -> DEVICE_UNKNOWN;
+        };
+    }
+
+    public static int detectCodename(String raw) {
+        if (raw == null || raw.isBlank()) return DEVICE_UNKNOWN;
+        String key = raw.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
+        if (key.startsWith("NOTHING")) key = key.substring("NOTHING".length());
+        return switch (key) {
+            case "SPACEWAR", "SPACEWAREEA", "SPACEWARIND" -> DEVICE_NP1;
+            case "PONG", "PONGEEA", "PONGIND" -> DEVICE_NP2;
+            case "PACMAN", "PACMANPRO", "PACMANEEA", "PACMANIND", "PACMANPROEEA", "PACMANPROIND" -> DEVICE_NP2A;
+            case "ASTEROIDSPRO", "ASTEROIDSP", "ASTEROIDSPROEEA", "ASTEROIDSPROIND" -> DEVICE_NP3APRO;
+            case "ASTEROIDS", "ASTEROIDSEEA", "ASTEROIDSIND" -> DEVICE_NP3A;
+            case "METROID", "METROIDEEA", "METROIDIND" -> DEVICE_NP3;
+            default -> detectModel(raw);
         };
     }
 
@@ -69,7 +97,7 @@ public final class DeviceProfile {
             case DEVICE_NP2 -> 33;
             case DEVICE_NP2A -> 26;
             case DEVICE_NP3A, DEVICE_NP3APRO -> 36;
-            case DEVICE_NP4A -> 7;
+            case DEVICE_NP4A -> 6;
             case DEVICE_NP4APRO -> 169;
             case DEVICE_NP3 -> 625;
             case DEVICE_NP4B -> 5;

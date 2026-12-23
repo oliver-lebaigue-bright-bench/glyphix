@@ -871,12 +871,29 @@ def _patch_remaining_host_refs(app_dir: Path):
     if ds_file.exists():
         ds_text = ds_file.read_text()
         ds_text = ds_text.replace('name = "settings",', 'name = "jusplayer_settings",')
+        # Avoid allocating noisy stack traces on the main thread during rapid track transitions
+        ds_text = ds_text.replace(
+            '        moe.rukamori.archivetune.utils.reportException(\n            IllegalStateException("DataStore.get() on Main for ${key.name}; use getAsync()"),\n        )',
+            '        // Main-thread fallback returns null cleanly without blocking.',
+        )
+        ds_text = ds_text.replace(
+            '        moe.rukamori.archivetune.utils.reportException(\n            IllegalStateException("DataStore.get(default) on Main for ${key.name}; use getAsync()"),\n        )',
+            '        // Main-thread fallback returns default cleanly without blocking.',
+        )
         ds_file.write_text(ds_text)
     br_file = app_dir / "src/main/kotlin/moe/rukamori/archivetune/viewmodels/BackupRestoreViewModel.kt"
     if br_file.exists():
         br_text = br_file.read_text()
         br_text = br_text.replace('SETTINGS_FILENAME = "settings.preferences_pb"', 'SETTINGS_FILENAME = "jusplayer_settings.preferences_pb"')
         br_file.write_text(br_text)
+
+    # Isolate JusPlayer's Media3 SimpleCache folders from SimpMusic's files/download & cache/exoplayer
+    storage_file = app_dir / "src/main/kotlin/moe/rukamori/archivetune/storage/StorageLocationRepository.kt"
+    if storage_file.exists():
+        st_text = storage_file.read_text()
+        st_text = st_text.replace('SONG_CACHE(defaultDirectoryName = "exoplayer")', 'SONG_CACHE(defaultDirectoryName = "jusplayer_exoplayer")')
+        st_text = st_text.replace('DOWNLOADS(defaultDirectoryName = "download")', 'DOWNLOADS(defaultDirectoryName = "jusplayer_download")')
+        storage_file.write_text(st_text)
 
     # Provide empty icon_pack catalog asset so AppIconRepository works gracefully without IconPack aliases
     catalog = app_dir / "src/main/assets/icon_pack/catalog.json"

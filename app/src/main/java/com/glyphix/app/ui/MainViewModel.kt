@@ -182,6 +182,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val _isAnonymous = MutableStateFlow(true)
     val isAnonymous = _isAnonymous.asStateFlow()
 
+    val _unifiedGoogleAccount = MutableStateFlow(com.glyphix.app.music.UnifiedGoogleAccount())
+    val unifiedGoogleAccount = _unifiedGoogleAccount.asStateFlow()
+
+    fun onUnifiedGoogleAccountUpdated(account: com.glyphix.app.music.UnifiedGoogleAccount) {
+        _unifiedGoogleAccount.value = account
+        val firebaseSignedIn = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.let { !it.isAnonymous } == true
+        _isAnonymous.value = !account.isSignedIn && !firebaseSignedIn
+        if (account.isSignedIn) {
+            val name = account.displayName?.takeIf { it.isNotBlank() } ?: _userNickname.value
+            _userNickname.value = name
+            val current = _userProfile.value
+            _userProfile.value = current?.copy(
+                displayName = name,
+                profilePictureUrl = account.avatarUrl ?: current.profilePictureUrl,
+            ) ?: UserProfile(
+                userId = _userId.value ?: "google_${account.email ?: name}",
+                displayName = name,
+                profilePictureUrl = account.avatarUrl,
+                totalVisualizedTime = _totalVisualizedTime.value,
+                createdAt = System.currentTimeMillis(),
+            )
+            ctx.getSharedPreferences("viz_prefs", Context.MODE_PRIVATE).edit {
+                putString("user_nickname", name)
+            }
+        } else if (!firebaseSignedIn) {
+            _userNickname.value = "Anonymous"
+            _userProfile.value = null
+        }
+    }
+
+    fun runGlyphTestSweep() {
+        MainActivity.serviceStatic?.runGlyphTestSweep()
+    }
+
     sealed class AppUpdateStatus {
         object Idle : AppUpdateStatus()
         object Checking : AppUpdateStatus()
@@ -1694,7 +1728,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val prefs = ctx.getSharedPreferences("viz_prefs", Context.MODE_PRIVATE)
         _favoritePresets.value = prefs.getStringSet("favorite_presets", emptySet()) ?: emptySet()
         
-        _captureSource.value = AudioCaptureService.CaptureSource.INTERNAL
+        val savedSourceName = prefs.getString("capture_source", AudioCaptureService.CaptureSource.SMART.name)
+        _captureSource.value = com.glyphix.app.util.PreferenceValues.enumOrDefault(
+            AudioCaptureService.CaptureSource::class.java,
+            savedSourceName,
+            AudioCaptureService.CaptureSource.SMART,
+        )
 
         _uiAmplitudeSyncEnabled.value = prefs.getBoolean("ui_amplitude_sync_enabled", true)
         _aodEnabled.value = prefs.getBoolean("aod_enabled", false)
@@ -1713,9 +1752,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val auth = FirebaseAuth.getInstance()
         val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
             val user = firebaseAuth.currentUser
+            val unifiedSignedIn = _unifiedGoogleAccount.value.isSignedIn
             if (user != null) {
                 _userId.value = user.uid
-                _isAnonymous.value = user.isAnonymous
+                _isAnonymous.value = user.isAnonymous && !unifiedSignedIn
                 analytics.setUserId(user.uid)
                 prefs.edit().putString("user_id", user.uid).apply()
 
@@ -1724,12 +1764,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     syncStats(user.uid)
                 }
             } else {
-                // User signed out (or never signed in). Clear all stale state so
-                // the UI doesn't keep showing the previous account.
                 _userId.value = null
-                _isAnonymous.value = true
-                _userProfile.value = null
-                _userNickname.value = "Anonymous"
+                _isAnonymous.value = !unifiedSignedIn
+                if (!unifiedSignedIn) {
+                    _userProfile.value = null
+                    _userNickname.value = "Anonymous"
+                }
                 analytics.setUserId(null)
                 prefs.edit().remove("user_id").apply()
             }
@@ -2101,7 +2141,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setMaxBrightness(value: Int) {
-        val clamped = value.coerceIn(0, 4500)
+        val clamped = value.coerceIn(0, 4095)
         _maxBrightness.value = clamped
         MainActivity.serviceStatic?.setMaxBrightness(clamped)
         viewModelScope.launch(Dispatchers.IO) {
@@ -2707,6 +2747,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         Log.d("MainViewModel", "Loaded ${list.size} presets from zones.config (v$version)")
                         _presetInfos.value = list
                         AutoPresetEngine.getInstance().setAvailablePresets(list)
+                        // Automatically replace invalid/"Default" preset keys with the real device default
+                        val cur = _selectedPreset.value
+                        if (list.isNotEmpty() && (cur.isBlank() || cur.equals("Default", ignoreCase = true) || list.none { it.key == cur })) {
+                            val preferred = when (selectedDevice.value) {
+                                DeviceProfile.DEVICE_NP3A, DeviceProfile.DEVICE_NP3APRO -> list.firstOrNull { it.key == "np3a" }
+                                DeviceProfile.DEVICE_NP2 -> list.firstOrNull { it.key == "np2" }
+                                DeviceProfile.DEVICE_NP2A -> list.firstOrNull { it.key == "np2a" }
+                                DeviceProfile.DEVICE_NP1 -> list.firstOrNull { it.key == "np1" }
+                                DeviceProfile.DEVICE_NP4A -> list.firstOrNull { it.key == "np4a" }
+                                DeviceProfile.DEVICE_NP4APRO -> list.firstOrNull { it.key == "np4ap-spectrum" }
+                                DeviceProfile.DEVICE_NP3 -> list.firstOrNull { it.key == "np3test" }
+                                DeviceProfile.DEVICE_NP4B -> list.firstOrNull { it.key == "np4b" }
+                                else -> null
+                            } ?: list.first()
+                            _selectedPreset.value = preferred.key
+                            ctx.getSharedPreferences("viz_prefs", Context.MODE_PRIVATE)
+                                .edit { putString("selected_preset", preferred.key) }
+                            MainActivity.serviceStatic?.setSelectedPreset(preferred.key)
+                        }
                     }
                 } catch (e: JSONException) {
                     Log.e("MainViewModel", "Invalid JSON in zones.config", e)
@@ -2757,13 +2816,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun signOut() {
-        // Just clear the user. The init logic will re-create an anonymous
-        // session (after a short delay) if no real sign-in happens.
-        // Previously this called signInAnonymously() immediately, which made
-        // it impossible to ever sign back in with the same provider right
-        // after logging out because Firebase would re-issue the cached
-        // anonymous account.
         FirebaseAuth.getInstance().signOut()
+        com.glyphix.app.music.MusicIntegration.feature?.signOutGoogle()
+        onUnifiedGoogleAccountUpdated(com.glyphix.app.music.UnifiedGoogleAccount(isSignedIn = false))
     }
 
     fun signInWithEmail(email: String, password: String, onError: (String) -> Unit) {

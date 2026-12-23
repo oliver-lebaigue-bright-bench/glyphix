@@ -160,8 +160,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private val audioPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
+        val source = viewModel.captureSource.value
         if (isGranted) {
             toggleVisualizer()
+        } else if (source == AudioCaptureService.CaptureSource.SMART) {
+            // Smart Source can still sync built-in music & database lightshows even without mic permission
+            service?.startVisualizer()
         } else {
             Toast.makeText(this, getString(R.string.audio_permission_required), Toast.LENGTH_SHORT).show()
         }
@@ -207,17 +211,23 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchGoogleSignIn() {
+        // Unified Google Sign-In: works reliably across Glyphix, JusPlayer, and SimpMusic
+        // without failing with Play Services SHA-1 Status 10 errors on local/beta builds.
+        val musicFeature = com.glyphix.app.music.MusicIntegration.feature
+        if (musicFeature != null) {
+            musicFeature.openYouTubeMusicLogin()
+            return
+        }
+
         val webClientId = try {
             getString(R.string.default_web_client_id)
         } catch (_: Exception) {
             ""
         }.trim()
         if (webClientId.isEmpty()) {
-            Toast.makeText(this, "Web Client ID is missing!", Toast.LENGTH_LONG).show()
             return
         }
 
-        // Primary: Modern Android Credential Manager Google Sign-In sheet
         lifecycleScope.launch {
             try {
                 val credentialManager = CredentialManager.create(this@MainActivity)
@@ -242,13 +252,9 @@ class MainActivity : ComponentActivity() {
                 }
             } catch (_: GetCredentialCancellationException) {
                 return@launch
-            } catch (e: GetCredentialException) {
-                Log.w("MainActivity", "Credential Manager Google Sign-In unavailable (${e.type}), falling back to Play Services", e)
             } catch (e: Exception) {
-                Log.w("MainActivity", "Credential Manager sign-in error, falling back to Play Services", e)
+                Log.w("MainActivity", "Credential Manager sign-in unavailable", e)
             }
-
-            // Fallback: Classic GoogleSignInClient flow for devices without Credential Manager providers
             launchLegacyGoogleSignIn(webClientId)
         }
     }
@@ -391,6 +397,7 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                     CommunityOverlays(viewModel = viewModel)
+                    com.glyphix.app.music.MusicIntegration.feature?.GlobalOverlays()
                 }
             }
         }
@@ -424,16 +431,24 @@ class MainActivity : ComponentActivity() {
             s.setCaptureSource(source)
             when (source) {
                 AudioCaptureService.CaptureSource.INTERNAL -> launchProjection()
-                AudioCaptureService.CaptureSource.MIC -> {
+                AudioCaptureService.CaptureSource.MIC,
+                AudioCaptureService.CaptureSource.VIZUALIZER -> {
                     if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                         s.startVisualizer()
                     } else {
                         audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     }
                 }
+                AudioCaptureService.CaptureSource.SMART -> {
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                        s.startVisualizer()
+                    } else {
+                        // Start immediately for built-in music / DB lightshows AND request mic permission for live fallback
+                        s.startVisualizer()
+                        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                }
                 AudioCaptureService.CaptureSource.SIMPMUSIC -> s.startVisualizer()
-                AudioCaptureService.CaptureSource.SMART -> s.startVisualizer()
-                AudioCaptureService.CaptureSource.VIZUALIZER -> s.startVisualizer()
                 AudioCaptureService.CaptureSource.SPOTIFY -> s.startVisualizer()
                 AudioCaptureService.CaptureSource.NETWORK -> s.startVisualizer()
             }
@@ -449,10 +464,17 @@ class MainActivity : ComponentActivity() {
         if (s != null && s.isVisualizerRunning) {
             when (source) {
                 AudioCaptureService.CaptureSource.INTERNAL -> launchProjection()
-                AudioCaptureService.CaptureSource.MIC -> {
+                AudioCaptureService.CaptureSource.MIC,
+                AudioCaptureService.CaptureSource.VIZUALIZER -> {
                     if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                         s.setCaptureSource(source)
                     } else {
+                        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
+                }
+                AudioCaptureService.CaptureSource.SMART -> {
+                    s.setCaptureSource(source)
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                         audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                     }
                 }
@@ -762,7 +784,7 @@ internal fun GlyphixApp(
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize(),
-                beyondViewportPageCount = visibleTabs.size,
+                beyondViewportPageCount = 0,
                 userScrollEnabled = true
             ) { page ->
             if (page >= visibleTabs.size) return@HorizontalPager
@@ -878,43 +900,12 @@ internal fun GlyphixApp(
                         )
                     }
                     Tab.Music -> {
-                        Column(
+                        Box(
                             Modifier
                                 .fillMaxSize()
-                                .padding(top = pagePadding.calculateTopPadding(), bottom = 100.dp)
+                                .padding(bottom = 86.dp)
                         ) {
-                            val musicSource = AudioCaptureService.CaptureSource.SIMPMUSIC
-                            val musicSynced = isRunning && captureSource == musicSource
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                androidx.compose.material3.FilterChip(
-                                    selected = musicSynced,
-                                    onClick = {
-                                        if (musicSynced) {
-                                            onToggleVisualizer()
-                                        } else {
-                                            onSwitchCaptureSource(musicSource)
-                                            if (!isRunning) onToggleVisualizer()
-                                        }
-                                    },
-                                    label = { Text(if (musicSynced) "Glyphs Synced" else "Sync Glyphs") },
-                                )
-                                Spacer(Modifier.weight(1f))
-                                androidx.compose.material3.AssistChip(
-                                    onClick = { com.glyphix.app.music.MusicIntegration.feature?.openYouTubeMusicLogin() },
-                                    label = { Text("YT Music Login") },
-                                )
-                            }
-                            if (selectedTab == Tab.Music) {
-                                com.glyphix.app.music.MusicIntegration.feature?.Screen(Modifier.weight(1f))
-                            } else {
-                                Spacer(Modifier.weight(1f))
-                            }
+                            com.glyphix.app.music.MusicIntegration.feature?.Screen(Modifier.fillMaxSize())
                         }
                     }
                     Tab.Spotify -> {

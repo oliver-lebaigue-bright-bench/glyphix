@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>app_icon.ico</ApplicationIcon>
+    <AssemblyName>GlyphixDesktopCompanion</AssemblyName>
+    <RootNamespace>GlyphixDesktopCompanion</RootNamespace>
+    <Product>Glyphix Desktop Companion</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="NAudio" Version="2.2.1" />
+    <PackageReference Include="OpenRGB.NET" Version="3.1.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="app_icon.ico" />
+    <Resource Include="Fonts\ndot55.otf" />
+    <Resource Include="Fonts\ntype82.otf" />
+    <Resource Include="Fonts\rondana_regular.ttf" />
+    <Resource Include="Fonts\rondana_black.ttf" />
+    <Resource Include="Fonts\rondana_light.ttf" />
+  </ItemGroup>
+
+</Project>

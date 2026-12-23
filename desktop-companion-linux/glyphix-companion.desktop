@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Glyphix Desktop Companion
+Comment=Audio-reactive Nothing Phone Glyph & OpenRGB Studio (Mice, ARGB Fans, Strips)
+Exec=GlyphixDesktopCompanion
+Icon=glyphix-companion
+Terminal=false
+Categories=AudioVideo;Audio;Utility;
+Keywords=Glyphix;OpenRGB;ARGB;RGB;Audio;Nothing;
+StartupWMClass=GlyphixDesktopCompanion

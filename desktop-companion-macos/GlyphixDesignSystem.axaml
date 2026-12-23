@@ -1,0 +1,656 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Styles.Resources>
+        <!-- ==================== FONTS ==================== -->
+        <FontFamily x:Key="DisplayFont">avares://GlyphixDesktopCompanion/Assets/Fonts#NType 82</FontFamily>
+        <FontFamily x:Key="NTypeFont">avares://GlyphixDesktopCompanion/Assets/Fonts#NType 82</FontFamily>
+        <FontFamily x:Key="RondanaFont">avares://GlyphixDesktopCompanion/Assets/Fonts#Rondana</FontFamily>
+        <FontFamily x:Key="AppFontFamily">Inter, Ubuntu, Noto Sans, Segoe UI, sans-serif</FontFamily>
+        <FontFamily x:Key="MonoFont">JetBrains Mono, Cascadia Mono, Ubuntu Mono, Consolas, monospace</FontFamily>
+
+        <!-- ==================== MD3 EXPRESSIVE SHAPE GEOMETRIES ==================== -->
+        <StreamGeometry x:Key="Md3ScallopGeometry">M 24,1 C 27.6,1 29.8,4.6 33.1,5.9 C 36.4,7.2 40.3,5.9 42.8,8.4 C 45.3,10.9 44.0,14.8 45.3,18.1 C 46.6,21.4 50.2,23.6 50.2,27.2 C 50.2,30.8 46.6,33.0 45.3,36.3 C 44.0,39.6 45.3,43.5 42.8,46.0 C 40.3,48.5 36.4,47.2 33.1,48.5 C 29.8,49.8 27.6,53.4 24,53.4 C 20.4,53.4 18.2,49.8 14.9,48.5 C 11.6,47.2 7.7,48.5 5.2,46.0 C 2.7,43.5 4.0,39.6 2.7,36.3 C 1.4,33.0 -2.2,30.8 -2.2,27.2 C -2.2,23.6 1.4,21.4 2.7,18.1 C 4.0,14.8 2.7,10.9 5.2,8.4 C 7.7,5.9 11.6,7.2 14.9,5.9 C 18.2,4.6 20.4,1 24,1 Z</StreamGeometry>
+        <StreamGeometry x:Key="Md3CloverGeometry">M 24,2 C 31.5,2 34.5,8.5 39.5,13.5 C 44.5,18.5 46,21.5 46,24 C 46,31.5 39.5,34.5 34.5,39.5 C 29.5,44.5 26.5,46 24,46 C 16.5,46 13.5,39.5 8.5,34.5 C 3.5,29.5 2,26.5 2,24 C 2,16.5 8.5,13.5 13.5,8.5 C 18.5,3.5 21.5,2 24,2 Z</StreamGeometry>
+
+        <!-- ==================== DEFAULT M3 TONAL COLOR ROLES ==================== -->
+        <Color x:Key="BgColor">#0D0F0B</Color>
+        <Color x:Key="PrimaryColor">#D5FC2D</Color>
+        <Color x:Key="ErrorColor">#FF5449</Color>
+
+        <SolidColorBrush x:Key="BgBrush" Color="#0D0F0B"/>
+        <SolidColorBrush x:Key="SurfaceLowestBrush" Color="#11130E"/>
+        <SolidColorBrush x:Key="SurfaceLowBrush" Color="#171A13"/>
+        <SolidColorBrush x:Key="SurfaceContainerBrush" Color="#1E2219"/>
+        <SolidColorBrush x:Key="SurfaceHighBrush" Color="#272C20"/>
+        <SolidColorBrush x:Key="SurfaceVariantBrush" Color="#2D3326"/>
+        <SolidColorBrush x:Key="OutlineBrush" Color="#464E3D"/>
+        <SolidColorBrush x:Key="OutlineSubtleBrush" Color="#55464E3D"/>
+
+        <SolidColorBrush x:Key="PrimaryBrush" Color="#D5FC2D"/>
+        <SolidColorBrush x:Key="OnPrimaryBrush" Color="#192000"/>
+        <SolidColorBrush x:Key="PrimaryContainerBrush" Color="#364210"/>
+        <SolidColorBrush x:Key="OnPrimaryContainerBrush" Color="#E8FF8A"/>
+
+        <SolidColorBrush x:Key="SecondaryContainerBrush" Color="#29301F"/>
+        <SolidColorBrush x:Key="OnSecondaryContainerBrush" Color="#DCE6C8"/>
+
+        <SolidColorBrush x:Key="ErrorBrush" Color="#FF5449"/>
+        <SolidColorBrush x:Key="OnErrorBrush" Color="#3B0001"/>
+
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F1F3EA"/>
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#B9C2AB"/>
+        <SolidColorBrush x:Key="TextMutedBrush" Color="#818A76"/>
+
+        <SolidColorBrush x:Key="NavPillBgBrush" Color="#131610"/>
+        <SolidColorBrush x:Key="NavPillBorderBrush" Color="#45D5FC2D"/>
+        <SolidColorBrush x:Key="NavActiveIndicatorBrush" Color="#333F13"/>
+    </Styles.Resources>
+
+    <!-- ==================== M3 TYPOGRAPHY SCALE (Never override implicit Foreground!) ==================== -->
+    <Style Selector="TextBlock">
+        <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
+    </Style>
+
+    <Style Selector="TextBlock.m3-caption">
+        <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
+        <Setter Property="FontSize" Value="11"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+    </Style>
+
+    <Style Selector="TextBlock.m3-card-title">
+        <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
+        <Setter Property="FontSize" Value="17"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+    </Style>
+
+    <Style Selector="TextBlock.m3-setting-title">
+        <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
+        <Setter Property="FontSize" Value="13.5"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+    </Style>
+
+    <Style Selector="TextBlock.m3-setting-sub">
+        <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+    </Style>
+
+    <!-- ==================== M3 TONAL SURFACE CARDS (Borderless Tonal Elevation!) ==================== -->
+    <Style Selector="Border.m3-card">
+        <Setter Property="Background" Value="{DynamicResource SurfaceLowBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="CornerRadius" Value="28"/>
+        <Setter Property="Padding" Value="20,18"/>
+        <Setter Property="Margin" Value="0,0,0,14"/>
+    </Style>
+
+    <Style Selector="Border.m3-inner">
+        <Setter Property="Background" Value="{DynamicResource SurfaceContainerBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="CornerRadius" Value="20"/>
+        <Setter Property="Padding" Value="16,12"/>
+    </Style>
+
+    <Style Selector="Border.m3-chip">
+        <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}"/>
+        <Setter Property="CornerRadius" Value="10"/>
+        <Setter Property="Padding" Value="11,5"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+
+    <!-- ==================== WINDOW CAPTION ICON BUTTONS ==================== -->
+    <Style Selector="Button.m3-caption-btn">
+        <Setter Property="Width" Value="36"/>
+        <Setter Property="Height" Value="36"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="CornerRadius" Value="18"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Transitions">
+            <Transitions>
+                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16"/>
+            </Transitions>
+        </Setter>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Name="PART_Bd"
+                        Background="{TemplateBinding Background}"
+                        CornerRadius="{TemplateBinding CornerRadius}">
+                    <ContentPresenter Content="{TemplateBinding Content}"
+                                      HorizontalAlignment="Center"
+                                      VerticalAlignment="Center"/>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="Button.m3-caption-btn:pointerover">
+        <Setter Property="Background" Value="{DynamicResource SurfaceHighBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+    </Style>
+    <Style Selector="Button.m3-caption-btn:pressed">
+        <Setter Property="RenderTransform" Value="scale(0.88)"/>
+    </Style>
+    <Style Selector="Button.m3-close-btn:pointerover">
+        <Setter Property="Background" Value="{DynamicResource ErrorBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OnErrorBrush}"/>
+    </Style>
+
+    <!-- ==================== M3 BUTTON HIERARCHY (Filled Tonal, Secondary, Filled Primary) ==================== -->
+    <Style Selector="Button.m3-tonal">
+        <Setter Property="Background" Value="{DynamicResource PrimaryContainerBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OnPrimaryContainerBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="CornerRadius" Value="22"/>
+        <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="Padding" Value="18,8"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Transitions">
+            <Transitions>
+                <CornerRadiusTransition Property="CornerRadius" Duration="0:0:0.16"/>
+                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16"/>
+            </Transitions>
+        </Setter>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Name="PART_Bd"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        CornerRadius="{TemplateBinding CornerRadius}">
+                    <Grid>
+                        <Border Name="PART_Hover" Background="#18FFFFFF" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False">
+                            <Border.Transitions>
+                                <Transitions>
+                                    <DoubleTransition Property="Opacity" Duration="0:0:0.15"/>
+                                </Transitions>
+                            </Border.Transitions>
+                        </Border>
+                        <ContentPresenter Margin="{TemplateBinding Padding}"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                    </Grid>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="Button.m3-tonal:pointerover /template/ Border#PART_Hover">
+        <Setter Property="Opacity" Value="1"/>
+    </Style>
+    <Style Selector="Button.m3-tonal:pressed">
+        <Setter Property="CornerRadius" Value="10"/>
+        <Setter Property="RenderTransform" Value="scale(0.95)"/>
+    </Style>
+    <Style Selector="Button.m3-tonal:disabled">
+        <Setter Property="Opacity" Value="0.38"/>
+    </Style>
+
+    <Style Selector="Button.m3-secondary">
+        <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}"/>
+    </Style>
+
+    <Style Selector="Button.m3-filled">
+        <Setter Property="Background" Value="{DynamicResource PrimaryBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OnPrimaryBrush}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+
+    <!-- ==================== M3 EXTENDED FAB (Start / Stop Sidebar Action) ==================== -->
+    <Style Selector="Button.m3-fab">
+        <Setter Property="Height" Value="52"/>
+        <Setter Property="CornerRadius" Value="18"/>
+        <Setter Property="BorderThickness" Value="0"/>
+        <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+        <Setter Property="Transitions">
+            <Transitions>
+                <CornerRadiusTransition Property="CornerRadius" Duration="0:0:0.20"/>
+                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18"/>
+            </Transitions>
+        </Setter>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Name="PART_Bd"
+                        Background="{TemplateBinding Background}"
+                        CornerRadius="{TemplateBinding CornerRadius}">
+                    <Grid>
+                        <Border Name="PART_Hover" Background="#1AFFFFFF" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False">
+                            <Border.Transitions>
+                                <Transitions>
+                                    <DoubleTransition Property="Opacity" Duration="0:0:0.16"/>
+                                </Transitions>
+                            </Border.Transitions>
+                        </Border>
+                        <ContentPresenter Margin="18,0"
+                                          Content="{TemplateBinding Content}"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="Button.m3-fab:pointerover">
+        <Setter Property="CornerRadius" Value="26"/>
+    </Style>
+    <Style Selector="Button.m3-fab:pointerover /template/ Border#PART_Hover">
+        <Setter Property="Opacity" Value="1"/>
+    </Style>
+    <Style Selector="Button.m3-fab:pressed">
+        <Setter Property="CornerRadius" Value="12"/>
+        <Setter Property="RenderTransform" Value="scale(0.96)"/>
+    </Style>
+
+    <!-- ==================== AUTHENTIC M3 SWITCH (52x32 Track, Sliding Thumb + Checkmark!) ==================== -->
+    <Style Selector="CheckBox.m3-switch">
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Width" Value="52"/>
+        <Setter Property="Height" Value="32"/>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Grid Width="52" Height="32" Background="Transparent">
+                    <Border Name="PART_Track"
+                            CornerRadius="16"
+                            Background="{DynamicResource SurfaceVariantBrush}"
+                            BorderBrush="{DynamicResource OutlineBrush}"
+                            BorderThickness="2"/>
+
+                    <Grid Name="PART_ThumbHost"
+                          Width="32" Height="32"
+                          HorizontalAlignment="Left"
+                          VerticalAlignment="Center">
+                        <Grid.Transitions>
+                            <Transitions>
+                                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.22" Easing="CubicEaseOut"/>
+                            </Transitions>
+                        </Grid.Transitions>
+
+                        <Ellipse Name="PART_Halo"
+                                 Width="32" Height="32"
+                                 Fill="#1AFFFFFF"
+                                 Opacity="0"
+                                 IsHitTestVisible="False">
+                            <Ellipse.Transitions>
+                                <Transitions>
+                                    <DoubleTransition Property="Opacity" Duration="0:0:0.15"/>
+                                </Transitions>
+                            </Ellipse.Transitions>
+                        </Ellipse>
+
+                        <Border Name="PART_Thumb"
+                                Width="16" Height="16"
+                                CornerRadius="12"
+                                Background="{DynamicResource TextSecondaryBrush}"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center">
+                            <Border.Transitions>
+                                <Transitions>
+                                    <DoubleTransition Property="Width" Duration="0:0:0.18" Easing="CubicEaseOut"/>
+                                    <DoubleTransition Property="Height" Duration="0:0:0.18" Easing="CubicEaseOut"/>
+                                </Transitions>
+                            </Border.Transitions>
+                            <Path Name="PART_Check"
+                                  Data="M 3,8.5 L 6.5,12 L 13,4.5"
+                                  Stroke="{DynamicResource PrimaryBrush}"
+                                  StrokeThickness="2.2"
+                                  StrokeLineCap="Round"
+                                  StrokeJoin="Round"
+                                  Width="13" Height="13"
+                                  Stretch="Uniform"
+                                  Opacity="0"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center">
+                                <Path.Transitions>
+                                    <Transitions>
+                                        <DoubleTransition Property="Opacity" Duration="0:0:0.16"/>
+                                    </Transitions>
+                                </Path.Transitions>
+                            </Path>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="CheckBox.m3-switch:checked /template/ Border#PART_Track">
+        <Setter Property="Background" Value="{DynamicResource PrimaryBrush}"/>
+        <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style Selector="CheckBox.m3-switch:checked /template/ Grid#PART_ThumbHost">
+        <Setter Property="RenderTransform" Value="translateX(20px)"/>
+    </Style>
+    <Style Selector="CheckBox.m3-switch:checked /template/ Border#PART_Thumb">
+        <Setter Property="Width" Value="24"/>
+        <Setter Property="Height" Value="24"/>
+        <Setter Property="Background" Value="{DynamicResource OnPrimaryBrush}"/>
+    </Style>
+    <Style Selector="CheckBox.m3-switch:checked /template/ Path#PART_Check">
+        <Setter Property="Opacity" Value="1"/>
+    </Style>
+    <Style Selector="CheckBox.m3-switch:pointerover /template/ Ellipse#PART_Halo">
+        <Setter Property="Opacity" Value="1"/>
+    </Style>
+    <Style Selector="CheckBox.m3-switch:disabled">
+        <Setter Property="Opacity" Value="0.38"/>
+    </Style>
+
+    <!-- ==================== M3 NAVIGATION DRAWER ITEM (Borderless + Expanding Pill!) ==================== -->
+    <Style Selector="RadioButton.m3-nav">
+        <Setter Property="Height" Value="48"/>
+        <Setter Property="Margin" Value="0,0,0,4"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
+        <Setter Property="FontSize" Value="13.5"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Grid Height="48" Background="Transparent">
+                    <Border Name="PART_Pill"
+                            Background="{DynamicResource NavActiveIndicatorBrush}"
+                            CornerRadius="24"
+                            Opacity="0"
+                            RenderTransform="scaleX(0.35)">
+                        <Border.Transitions>
+                            <Transitions>
+                                <DoubleTransition Property="Opacity" Duration="0:0:0.18"/>
+                                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.24" Easing="CubicEaseOut"/>
+                            </Transitions>
+                        </Border.Transitions>
+                    </Border>
+                    <Border Name="PART_Hover"
+                            Background="#12FFFFFF"
+                            CornerRadius="24"
+                            Opacity="0"
+                            IsHitTestVisible="False">
+                        <Border.Transitions>
+                            <Transitions>
+                                <DoubleTransition Property="Opacity" Duration="0:0:0.15"/>
+                            </Transitions>
+                        </Border.Transitions>
+                    </Border>
+                    <ContentPresenter Margin="18,0"
+                                      Content="{TemplateBinding Content}"
+                                      VerticalAlignment="Center"/>
+                </Grid>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="RadioButton.m3-nav:checked">
+        <Setter Property="Foreground" Value="{DynamicResource OnPrimaryContainerBrush}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+    <Style Selector="RadioButton.m3-nav:checked /template/ Border#PART_Pill">
+        <Setter Property="Opacity" Value="1"/>
+        <Setter Property="RenderTransform" Value="scaleX(1)"/>
+    </Style>
+    <Style Selector="RadioButton.m3-nav:pointerover /template/ Border#PART_Hover">
+        <Setter Property="Opacity" Value="1"/>
+    </Style>
+    <Style Selector="RadioButton.m3-nav:pointerover">
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+    </Style>
+
+    <!-- ==================== M3 EXPRESSIVE CONNECTED BUTTON GROUP (Dynamic Corner Morphing!) ==================== -->
+    <Style Selector="RadioButton.m3-conn">
+        <Setter Property="Background" Value="{DynamicResource SurfaceContainerBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+        <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="Height" Value="42"/>
+        <Setter Property="CornerRadius" Value="6"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="Transitions">
+            <Transitions>
+                <CornerRadiusTransition Property="CornerRadius" Duration="0:0:0.22" Easing="CubicEaseOut"/>
+                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16"/>
+            </Transitions>
+        </Setter>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Name="PART_Bd"
+                        Background="{TemplateBinding Background}"
+                        CornerRadius="{TemplateBinding CornerRadius}"
+                        Padding="12,0">
+                    <Grid>
+                        <Border Name="PART_Hover" Background="#14FFFFFF" CornerRadius="{TemplateBinding CornerRadius}" Margin="-12,0" Opacity="0" IsHitTestVisible="False">
+                            <Border.Transitions>
+                                <Transitions>
+                                    <DoubleTransition Property="Opacity" Duration="0:0:0.15"/>
+                                </Transitions>
+                            </Border.Transitions>
+                        </Border>
+                        <ContentPresenter Content="{TemplateBinding Content}"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="RadioButton.m3-conn-left">
+        <Setter Property="CornerRadius" Value="21,6,6,21"/>
+    </Style>
+    <Style Selector="RadioButton.m3-conn-right">
+        <Setter Property="CornerRadius" Value="6,21,21,6"/>
+    </Style>
+    <Style Selector="RadioButton.m3-conn:checked">
+        <Setter Property="CornerRadius" Value="21"/>
+        <Setter Property="Background" Value="{DynamicResource PrimaryBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OnPrimaryBrush}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+    <Style Selector="RadioButton.m3-conn:pointerover /template/ Border#PART_Hover">
+        <Setter Property="Opacity" Value="1"/>
+    </Style>
+    <Style Selector="RadioButton.m3-conn:pressed">
+        <Setter Property="RenderTransform" Value="scale(0.96)"/>
+    </Style>
+    <Style Selector="RadioButton.m3-conn:disabled">
+        <Setter Property="Opacity" Value="0.38"/>
+    </Style>
+
+    <!-- ==================== M3 TONAL SELECTION TILE (Squircle -> Pill Morph on Select!) ==================== -->
+    <Style Selector="RadioButton.m3-tile">
+        <Setter Property="Background" Value="{DynamicResource SurfaceContainerBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+        <Setter Property="FontSize" Value="12.5"/>
+        <Setter Property="MinHeight" Value="46"/>
+        <Setter Property="CornerRadius" Value="16"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="Transitions">
+            <Transitions>
+                <CornerRadiusTransition Property="CornerRadius" Duration="0:0:0.22" Easing="CubicEaseOut"/>
+                <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16"/>
+            </Transitions>
+        </Setter>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Name="PART_Bd"
+                        Background="{TemplateBinding Background}"
+                        CornerRadius="{TemplateBinding CornerRadius}">
+                    <Grid>
+                        <Border Name="PART_Hover" Background="#14FFFFFF" CornerRadius="{TemplateBinding CornerRadius}" Opacity="0" IsHitTestVisible="False">
+                            <Border.Transitions>
+                                <Transitions>
+                                    <DoubleTransition Property="Opacity" Duration="0:0:0.15"/>
+                                </Transitions>
+                            </Border.Transitions>
+                        </Border>
+                        <ContentPresenter Margin="12,8"
+                                          Content="{TemplateBinding Content}"
+                                          HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"/>
+                    </Grid>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="RadioButton.m3-tile:checked">
+        <Setter Property="CornerRadius" Value="24"/>
+        <Setter Property="Background" Value="{DynamicResource PrimaryContainerBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource OnPrimaryContainerBrush}"/>
+        <Setter Property="FontWeight" Value="Bold"/>
+    </Style>
+    <Style Selector="RadioButton.m3-tile:pointerover /template/ Border#PART_Hover">
+        <Setter Property="Opacity" Value="1"/>
+    </Style>
+    <Style Selector="RadioButton.m3-tile:pressed">
+        <Setter Property="CornerRadius" Value="12"/>
+        <Setter Property="RenderTransform" Value="scale(0.95)"/>
+    </Style>
+
+    <!-- ==================== M3 EXPRESSIVE SLIDER (12px Rounded Track + Vertical Handle + End Stop Dot) ==================== -->
+    <Style Selector="Slider.m3-slider">
+        <Setter Property="Height" Value="36"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Grid Name="PART_Root" Background="Transparent" VerticalAlignment="Center" HorizontalAlignment="Stretch">
+                    <Track Name="PART_Track"
+                           Minimum="{TemplateBinding Minimum}"
+                           Maximum="{TemplateBinding Maximum}"
+                           Value="{TemplateBinding Value, Mode=TwoWay}"
+                           Orientation="Horizontal"
+                           IsDirectionReversed="False"
+                           HorizontalAlignment="Stretch"
+                           VerticalAlignment="Center">
+                        <Track.DecreaseButton>
+                            <RepeatButton Name="PART_DecreaseButton"
+                                          Background="Transparent"
+                                          BorderThickness="0"
+                                          Padding="0"
+                                          HorizontalAlignment="Stretch"
+                                          VerticalAlignment="Center"
+                                          HorizontalContentAlignment="Stretch">
+                                <RepeatButton.Template>
+                                    <ControlTemplate>
+                                        <Border Height="12"
+                                                HorizontalAlignment="Stretch"
+                                                CornerRadius="6,3,3,6"
+                                                Margin="0,0,5,0"
+                                                Background="{DynamicResource PrimaryBrush}"/>
+                                    </ControlTemplate>
+                                </RepeatButton.Template>
+                            </RepeatButton>
+                        </Track.DecreaseButton>
+                        <Track.IncreaseButton>
+                            <RepeatButton Name="PART_IncreaseButton"
+                                          Background="Transparent"
+                                          BorderThickness="0"
+                                          Padding="0"
+                                          HorizontalAlignment="Stretch"
+                                          VerticalAlignment="Center"
+                                          HorizontalContentAlignment="Stretch">
+                                <RepeatButton.Template>
+                                    <ControlTemplate>
+                                        <Grid Height="12" Margin="5,0,0,0" HorizontalAlignment="Stretch">
+                                            <Border HorizontalAlignment="Stretch"
+                                                    CornerRadius="3,6,6,3"
+                                                    Background="{DynamicResource SurfaceVariantBrush}"/>
+                                            <Ellipse Width="4" Height="4"
+                                                     Fill="{DynamicResource PrimaryBrush}"
+                                                     Opacity="0.7"
+                                                     HorizontalAlignment="Right"
+                                                     VerticalAlignment="Center"
+                                                     Margin="0,0,5,0"/>
+                                        </Grid>
+                                    </ControlTemplate>
+                                </RepeatButton.Template>
+                            </RepeatButton>
+                        </Track.IncreaseButton>
+                        <Track.Thumb>
+                            <Thumb Name="PART_Thumb" Width="12" Height="30">
+                                <Thumb.Template>
+                                    <ControlTemplate>
+                                        <Border Background="Transparent">
+                                            <Border Name="PART_Handle"
+                                                    Width="5"
+                                                    Height="26"
+                                                    CornerRadius="2.5"
+                                                    Background="{DynamicResource PrimaryBrush}"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center">
+                                                <Border.Transitions>
+                                                    <Transitions>
+                                                        <DoubleTransition Property="Width" Duration="0:0:0.14"/>
+                                                        <DoubleTransition Property="Height" Duration="0:0:0.14"/>
+                                                    </Transitions>
+                                                </Border.Transitions>
+                                            </Border>
+                                        </Border>
+                                    </ControlTemplate>
+                                </Thumb.Template>
+                            </Thumb>
+                        </Track.Thumb>
+                    </Track>
+                </Grid>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="Slider.m3-slider:pointerover /template/ Thumb#PART_Thumb /template/ Border#PART_Handle">
+        <Setter Property="Height" Value="30"/>
+        <Setter Property="Width" Value="6"/>
+    </Style>
+    <Style Selector="Slider.m3-slider:pressed /template/ Thumb#PART_Thumb /template/ Border#PART_Handle">
+        <Setter Property="Width" Value="3.5"/>
+        <Setter Property="Height" Value="30"/>
+    </Style>
+
+    <!-- ==================== M3 FILLED TEXTBOX & COMBOBOX ==================== -->
+    <Style Selector="TextBox.m3-input">
+        <Setter Property="Background" Value="{DynamicResource SurfaceContainerBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        <Setter Property="CaretBrush" Value="{DynamicResource PrimaryBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OutlineSubtleBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="16"/>
+        <Setter Property="Padding" Value="14,9"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="TextBox.m3-input:focus /template/ Border#PART_BorderElement">
+        <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}"/>
+        <Setter Property="BorderThickness" Value="1.6"/>
+        <Setter Property="Background" Value="{DynamicResource SurfaceContainerBrush}"/>
+    </Style>
+
+    <Style Selector="ComboBox.m3-combo">
+        <Setter Property="Background" Value="{DynamicResource SurfaceContainerBrush}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource OutlineSubtleBrush}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="16"/>
+        <Setter Property="Padding" Value="14,8"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    </Style>
+
+</Styles>

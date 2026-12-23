@@ -82,13 +82,35 @@ Stock visualizers are uniform and limited. Glyphix unleashes the true hardware p
 
 <br/>
 
-### 💻 Desktop Companion & OpenRGB
+### 💻 Desktop Companion & OpenRGB Studio
 
-Want to sync your setup and stream audio from your computer? Glyphix features a lightweight **Desktop Companion script** with built-in **OpenRGB support**!
+Sync your entire desk with your Nothing Phone — or run standalone on your computer with **Desktop Only** mode! Glyphix ships native **Material Design 3 Expressive** desktop companion apps for **Windows**, **Linux**, and **macOS** with built-in **OpenRGB** support.
 
-* **Platforms**: Fully supported on **Windows** and **Linux** (macOS support is currently in active development).
-* **Format**: Pure Python script (`.py`), making it transparent, lightweight, and easy to run.
-* **OpenRGB Integration**: Syncs your PC's RGB lighting gear (case fans, keyboards, mice, strips) right along with your phone's glyphs for a unified desktop light show.
+* **3 Sync Modes**: `Phone → PC/Mac`, `PC/Mac → Phone`, and standalone **`Desktop Only`** (no phone required).
+* **OpenRGB & Mice Studio**: Full support for RGB mice & mousemats with 6 lighting modes, live cursor velocity & click reactivity, 60 FPS vector mouse preview, global brightness, and per-device toggles.
+* **ARGB Fans Studio**: Automatically unlocks radial lighting controls (6 effects, 9 palettes + custom spectrum picker) when ARGB fan headers are detected.
+* **Animated MD3 Themes**: Smooth animated theme switching across all 6 Glyphix Android palettes (`Default`, `Nothing`, `Nothing Red`, `Glass`, `Monster Classic`, `Liquorice Black`).
+
+#### 📦 Standalone Executables (`exectuables/`)
+
+Self-contained, single-file executables are ready to run in [`exectuables/`](exectuables/) — no `.NET` runtime installation required:
+
+| Platform | Executable | Source Folder | System Notes |
+| :--- | :--- | :--- | :--- |
+| **Windows (x64)** | [`GlyphixDesktopCompanion-Windows-x64.exe`](exectuables/GlyphixDesktopCompanion-Windows-x64.exe) | [`desktop-companion-windows/`](desktop-companion-windows/) | Native WPF + WASAPI loopback. Double-click to run. |
+| **Linux (x64)** | [`GlyphixDesktopCompanion-Linux-x64`](exectuables/GlyphixDesktopCompanion-Linux-x64) | [`desktop-companion-linux/`](desktop-companion-linux/) | Native PipeWire / PulseAudio (`pipewire-pulse` or `pulseaudio-utils`). See [Linux README](desktop-companion-linux/README.md). |
+| **macOS (Apple Silicon)** | [`GlyphixDesktopCompanion-macOS-arm64`](exectuables/GlyphixDesktopCompanion-macOS-arm64) | [`desktop-companion-macos/`](desktop-companion-macos/) | CoreAudio / AVFoundation (`brew install blackhole-2ch ffmpeg`). See [macOS README](desktop-companion-macos/README.md). |
+| **macOS (Intel)** | [`GlyphixDesktopCompanion-macOS-x64`](exectuables/GlyphixDesktopCompanion-macOS-x64) | [`desktop-companion-macos/`](desktop-companion-macos/) | CoreAudio / AVFoundation (`brew install blackhole-2ch ffmpeg`). See [macOS README](desktop-companion-macos/README.md). |
+
+> **First run on Linux / macOS**: Mark the binary executable before launching:
+> ```bash
+> # Linux
+> chmod +x exectuables/GlyphixDesktopCompanion-Linux-x64 && ./exectuables/GlyphixDesktopCompanion-Linux-x64
+>
+> # macOS (Apple Silicon — use -x64 on Intel Macs)
+> chmod +x exectuables/GlyphixDesktopCompanion-macOS-arm64 && ./exectuables/GlyphixDesktopCompanion-macOS-arm64
+> ```
+> To drive PC/Mac RGB hardware, enable the **OpenRGB SDK Server** on TCP port `6742`.
 
 ---
 
@@ -108,10 +130,10 @@ Want to sync your setup and stream audio from your computer? Glyphix features a 
     <td width="50%" valign="top">
       <h3 align="center">🍏 Native macOS Companion</h3>
       <div align="center">
-        <img src="https://img.shields.io/badge/Status-In_Active_Dev-D5FC2D?style=flat-square&labelColor=1a1a1a" alt="Status" />
+        <img src="https://img.shields.io/badge/Status-Shipped-D5FC2D?style=flat-square&labelColor=1a1a1a" alt="Status" />
       </div>
       <br/>
-      Seamless, high-performance desktop audio capture built specifically for modern Apple Silicon chips, with integrated <b>OpenRGB sync</b> for Mac setups.
+      Now available in <a href="exectuables/"><code>exectuables/</code></a> and <a href="desktop-companion-macos/"><code>desktop-companion-macos/</code></a> for both Apple Silicon and Intel Macs, with CoreGraphics mouse reactivity and <b>OpenRGB sync</b>.
     </td>
     <td width="50%" valign="top">
       <h3 align="center">🎨 Custom Visualizer Editor</h3>

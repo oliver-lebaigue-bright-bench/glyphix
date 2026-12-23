@@ -25,7 +25,9 @@
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Glyphix Desktop Companion captures loopback audio (e.g. BlackHole) to drive Nothing Phone Glyphs and OpenRGB lighting.</string>
+    <string>Glyphix Desktop Companion captures audio input to drive Nothing Phone Glyphs and OpenRGB lighting.</string>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>Glyphix Desktop Companion captures Mac system audio directly via CoreAudio to drive Nothing Phone Glyphs and OpenRGB lighting.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Glyphix Desktop Companion discovers and streams low-latency UDP audio to your Nothing Phone on the local Wi-Fi network.</string>
 </dict>

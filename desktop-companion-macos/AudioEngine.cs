@@ -109,17 +109,32 @@ namespace GlyphixDesktopCompanion
             Stop();
             ResetDsp(TargetSampleRate);
 
-            string deviceSpec = string.IsNullOrWhiteSpace(device?.Id) ? "0" : device.Id;
+            string deviceSpec = string.IsNullOrWhiteSpace(device?.Id) ? "system" : device.Id;
+            string? nativeHelper = FindNativeAudioHelper();
             string? ffmpeg = FindMacBinary("ffmpeg");
             string? rec = FindMacBinary("rec");
 
             ProcessStartInfo psi;
-            if (ffmpeg != null)
+            if (nativeHelper != null)
             {
                 psi = new ProcessStartInfo
                 {
+                    FileName = nativeHelper,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                };
+                psi.ArgumentList.Add("--capture");
+                psi.ArgumentList.Add(deviceSpec);
+            }
+            else if (ffmpeg != null)
+            {
+                string ffSpec = deviceSpec == "system" ? "0" : deviceSpec;
+                psi = new ProcessStartInfo
+                {
                     FileName = ffmpeg,
-                    Arguments = $"-nostdin -hide_banner -loglevel error -f avfoundation -i \":{deviceSpec}\" -ac 1 -ar {TargetSampleRate} -f s16le -",
+                    Arguments = $"-nostdin -hide_banner -loglevel error -f avfoundation -i \":{ffSpec}\" -ac 1 -ar {TargetSampleRate} -f s16le -",
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                     UseShellExecute = false,
@@ -140,7 +155,7 @@ namespace GlyphixDesktopCompanion
             }
             else
             {
-                OnLog?.Invoke("Audio: Neither 'ffmpeg' nor 'sox' ('rec') found. Install via Homebrew: brew install ffmpeg blackhole-2ch");
+                OnLog?.Invoke("Audio: Neither bundled 'glyphix-mac-audio' nor 'ffmpeg'/'sox' found.");
                 return false;
             }
 
@@ -149,7 +164,7 @@ namespace GlyphixDesktopCompanion
                 var proc = Process.Start(psi);
                 if (proc == null)
                 {
-                    OnLog?.Invoke("Audio: Failed to start macOS AVFoundation capture process.");
+                    OnLog?.Invoke("Audio: Failed to start macOS CoreAudio capture process.");
                     return false;
                 }
 
@@ -157,7 +172,20 @@ namespace GlyphixDesktopCompanion
                 _captureCts = new CancellationTokenSource();
                 var token = _captureCts.Token;
 
-                OnLog?.Invoke($"Audio: macOS capture started on '{device?.FriendlyName ?? "Default Input"}' ({TargetSampleRate} Hz mono via {Path.GetFileName(psi.FileName)}).");
+                OnLog?.Invoke($"Audio: macOS capture started on '{device?.FriendlyName ?? "Mac System Audio"}' ({TargetSampleRate} Hz mono via {Path.GetFileName(psi.FileName)}).");
+                Task.Run(() =>
+                {
+                    try
+                    {
+                        string? line;
+                        while ((line = proc.StandardError.ReadLine()) != null)
+                        {
+                            if (!string.IsNullOrWhiteSpace(line))
+                                OnLog?.Invoke($"Audio: {line.Trim()}");
+                        }
+                    }
+                    catch { }
+                }, token);
                 Task.Run(() => CaptureLoop(proc, token), token);
                 return true;
             }
@@ -308,6 +336,28 @@ namespace GlyphixDesktopCompanion
         public static List<AudioDeviceInfo> GetOutputDevices()
         {
             var result = new List<AudioDeviceInfo>();
+            string? nativeHelper = FindNativeAudioHelper();
+            if (nativeHelper != null && OperatingSystem.IsMacOS())
+            {
+                string stdout = RunStdout(nativeHelper, "--list");
+                foreach (string rawLine in stdout.Split('\n'))
+                {
+                    string line = rawLine.Trim();
+                    if (string.IsNullOrEmpty(line)) continue;
+                    string[] parts = line.Split('|');
+                    if (parts.Length >= 3)
+                    {
+                        string id = parts[0].Trim();
+                        string name = parts[1].Trim();
+                        bool isDefault = parts[2].Trim() == "1";
+                        if (!string.IsNullOrEmpty(id) && !string.IsNullOrEmpty(name))
+                            result.Add(new AudioDeviceInfo(id, name, isDefault));
+                    }
+                }
+                if (result.Count > 0)
+                    return result.OrderByDescending(d => d.Id == "system").ThenByDescending(d => d.IsDefault).ToList();
+            }
+
             string? ffmpeg = FindMacBinary("ffmpeg");
 
             if (ffmpeg != null && OperatingSystem.IsMacOS())
@@ -342,10 +392,46 @@ namespace GlyphixDesktopCompanion
 
             if (result.Count == 0)
             {
-                result.Add(new AudioDeviceInfo("0", "CoreAudio Default / BlackHole 2ch (AVFoundation)", true));
+                result.Add(new AudioDeviceInfo("system", "Mac System Audio (Direct CoreAudio Tap)", true));
             }
 
             return result.OrderByDescending(d => d.IsDefault).ToList();
+        }
+
+        private static string RunStdout(string fileName, string args)
+        {
+            try
+            {
+                using var p = Process.Start(new ProcessStartInfo
+                {
+                    FileName = fileName,
+                    Arguments = args,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                });
+                if (p == null) return string.Empty;
+                string output = p.StandardOutput.ReadToEnd();
+                p.WaitForExit(2000);
+                return output;
+            }
+            catch { return string.Empty; }
+        }
+
+        private static string? FindNativeAudioHelper()
+        {
+            string? procDir = Path.GetDirectoryName(Environment.ProcessPath);
+            string[] candidates =
+            {
+                procDir != null ? Path.Combine(procDir, "glyphix-mac-audio") : string.Empty,
+                Path.Combine(AppContext.BaseDirectory, "glyphix-mac-audio"),
+            };
+            foreach (string c in candidates)
+            {
+                if (!string.IsNullOrEmpty(c) && File.Exists(c)) return c;
+            }
+            return null;
         }
 
         private static string RunStderr(string fileName, string args)
@@ -371,7 +457,15 @@ namespace GlyphixDesktopCompanion
 
         private static string? FindMacBinary(string name)
         {
-            string[] extraDirs = { "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin" };
+            string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            string[] extraDirs =
+            {
+                "/opt/homebrew/bin",
+                "/usr/local/bin",
+                Path.Combine(home, "homebrew", "bin"),
+                "/usr/bin",
+                "/bin"
+            };
             var dirs = (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
                 .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
                 .Concat(extraDirs);

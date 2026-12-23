@@ -222,7 +222,7 @@ public class AudioCaptureService extends Service {
                     mGM.openSession();
                     mSessionOpen = true;
                 }
-            } catch (GlyphException e) {
+            } catch (Throwable e) {
                 Log.e(TAG, "Failed to open Glyph session", e);
             }
         }
@@ -738,13 +738,13 @@ public class AudioCaptureService extends Service {
             try {
                 mGM = GlyphManager.getInstance(getApplicationContext());
                 if (mGM != null) mGM.init(mGlyphCallback);
-            } catch (Exception e) { Log.e(TAG, "Failed to initialize GlyphManager", e); }
+            } catch (Throwable e) { Log.e(TAG, "Failed to initialize GlyphManager", e); }
         }
         if (mGMM == null && DeviceProfile.getMatrixWidth(mSelectedDevice) > 0 && Build.VERSION.SDK_INT >= 34) {
             try {
                 mGMM = GlyphMatrixManager.getInstance(getApplicationContext());
                 if (mGMM != null) mGMM.init(mGlyphMatrixCallback);
-            } catch (Exception e) { Log.e(TAG, "Failed to initialize GlyphMatrixManager", e); }
+            } catch (Throwable e) { Log.e(TAG, "Failed to initialize GlyphMatrixManager", e); }
         }
     }
 

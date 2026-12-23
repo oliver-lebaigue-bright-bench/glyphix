@@ -866,6 +866,18 @@ def _patch_remaining_host_refs(app_dir: Path):
             t = t.replace("MainActivity::class.java", "moe.rukamori.archivetune.JusPlayerHostBridge.hostActivityClass")
             p.write_text(t)
 
+    # Isolate JusPlayer's DataStore file from SimpMusic's settings.preferences_pb to avoid dual-DataStore crash
+    ds_file = app_dir / "src/main/kotlin/moe/rukamori/archivetune/utils/DataStore.kt"
+    if ds_file.exists():
+        ds_text = ds_file.read_text()
+        ds_text = ds_text.replace('name = "settings",', 'name = "jusplayer_settings",')
+        ds_file.write_text(ds_text)
+    br_file = app_dir / "src/main/kotlin/moe/rukamori/archivetune/viewmodels/BackupRestoreViewModel.kt"
+    if br_file.exists():
+        br_text = br_file.read_text()
+        br_text = br_text.replace('SETTINGS_FILENAME = "settings.preferences_pb"', 'SETTINGS_FILENAME = "jusplayer_settings.preferences_pb"')
+        br_file.write_text(br_text)
+
     # Provide empty icon_pack catalog asset so AppIconRepository works gracefully without IconPack aliases
     catalog = app_dir / "src/main/assets/icon_pack/catalog.json"
     catalog.parent.mkdir(parents=True, exist_ok=True)

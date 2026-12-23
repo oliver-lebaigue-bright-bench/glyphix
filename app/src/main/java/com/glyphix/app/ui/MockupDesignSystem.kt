@@ -383,7 +383,7 @@ fun FloatingBottomBar(
                             Icon(
                                 imageVector = Icons.Rounded.Stop,
                                 contentDescription = "Stop Visualizer",
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                         else -> {
@@ -462,8 +462,8 @@ private fun FloatingToolbarNavItem(
                     onSelect(item.tab)
                 }
             }
-            .widthIn(min = 68.dp)
-            .padding(horizontal = 20.dp, vertical = 13.dp),
+            .widthIn(min = 52.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -483,7 +483,7 @@ private fun FloatingToolbarNavItem(
                     tint = if (isSelected) Color.White
                     else if (LocalIsGlassTheme.current) Color.White.copy(alpha = 0.65f)
                     else Color.White.copy(alpha = 0.82f),
-                    modifier = Modifier.size(28.dp)
+                    modifier = Modifier.size(24.dp)
                 )
             }
         }

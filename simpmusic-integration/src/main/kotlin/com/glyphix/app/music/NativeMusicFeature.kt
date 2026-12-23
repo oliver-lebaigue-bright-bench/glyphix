@@ -133,6 +133,77 @@ class NativeMusicFeature(
     private var activityModule: org.koin.core.module.Module? = null
     private var simpBinding: ServiceConnection? = null
     private var jusBinding: ServiceConnection? = null
+    private var simpServiceStarted = false
+    private var jusServiceBound = false
+
+    private fun ensureJusPlayerBound(activity: ComponentActivity) {
+        if (jusServiceBound) return
+        jusServiceBound = true
+        val jpConnection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+                val binder = service as? JusPlayerMusicService.MusicBinder ?: return
+                val connection = PlayerConnection(
+                    context = activity,
+                    binder = binder,
+                    database = jusEntryPoint.database(),
+                    uiScope = activity.lifecycleScope,
+                )
+                _jusPlayerConnection.value = connection
+                observeJusPlayerMetadata(activity.applicationContext, connection)
+            }
+
+            override fun onServiceDisconnected(name: ComponentName?) {
+                _jusPlayerConnection.value?.dispose()
+                _jusPlayerConnection.value = null
+                jusServiceBound = false
+            }
+        }
+        jusBinding = jpConnection
+        runCatching {
+            activity.bindService(
+                Intent(activity, JusPlayerMusicService::class.java),
+                jpConnection,
+                Context.BIND_AUTO_CREATE,
+            )
+        }.onFailure {
+            jusServiceBound = false
+            Log.w(TAG, "Unable to bind JusPlayer MusicService", it)
+        }
+    }
+
+    private fun ensureSimpMusicBound(activity: ComponentActivity) {
+        if (simpServiceStarted) return
+        simpServiceStarted = true
+        val smConnection = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+                setServiceActivitySession(activity, com.glyphix.app.ui.MainActivity::class.java, binder)
+                simpViewModel.isServiceRunning = true
+            }
+
+            override fun onServiceDisconnected(name: ComponentName?) {
+                simpViewModel.isServiceRunning = false
+                simpServiceStarted = false
+            }
+        }
+        simpBinding = smConnection
+        simpHandler.pushPlayerError = { error -> simpViewModel.makeToast(error.message ?: error.errorCodeName) }
+        simpHandler.showToast = { type ->
+            simpViewModel.makeToast(
+                when (type) {
+                    is ToastType.ExplicitContent -> "Explicit content is blocked by your music settings."
+                    is ToastType.PlayerError -> type.error
+                    is ToastType.SponsorBlockSkip -> "Skipped ${type.category}"
+                },
+            )
+        }
+        observeSimpMusicMetadata(activity.applicationContext)
+        runCatching { startService(activity, smConnection) }
+            .onFailure {
+                simpServiceStarted = false
+                Log.w(TAG, "Unable to start SimpMusic service", it)
+            }
+        runCatching { simpViewModel.runSmartDownloadsIfDue() }
+    }
 
     override fun attach(activity: ComponentActivity, onOpenMusic: () -> Unit) {
         owner = activity
@@ -158,63 +229,16 @@ class NativeMusicFeature(
             openMusic?.invoke()
         }
 
-        // 1. Bind JusPlayer MusicService
-        val jpConnection = object : ServiceConnection {
-            override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-                val binder = service as? JusPlayerMusicService.MusicBinder ?: return
-                val connection = PlayerConnection(
-                    context = activity,
-                    binder = binder,
-                    database = jusEntryPoint.database(),
-                    uiScope = activity.lifecycleScope,
-                )
-                _jusPlayerConnection.value = connection
-                observeJusPlayerMetadata(activity.applicationContext, connection)
-            }
-
-            override fun onServiceDisconnected(name: ComponentName?) {
-                _jusPlayerConnection.value?.dispose()
-                _jusPlayerConnection.value = null
-            }
-        }
-        jusBinding = jpConnection
-        runCatching {
-            activity.bindService(
-                Intent(activity, JusPlayerMusicService::class.java),
-                jpConnection,
-                Context.BIND_AUTO_CREATE,
-            )
-        }.onFailure { Log.w(TAG, "Unable to bind JusPlayer MusicService", it) }
-
-        // 2. Bind SimpMusic Koin + SimpleMediaService
+        // Register activity in Koin once so SimpMusic is ready whenever needed
         activityModule = module { single<ComponentActivity> { activity } }.also { loadKoinModules(it) }
-        val smConnection = object : ServiceConnection {
-            override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
-                setServiceActivitySession(activity, com.glyphix.app.ui.MainActivity::class.java, binder)
-                simpViewModel.isServiceRunning = true
-            }
-
-            override fun onServiceDisconnected(name: ComponentName?) {
-                simpViewModel.isServiceRunning = false
-            }
-        }
-        simpBinding = smConnection
-        simpHandler.pushPlayerError = { error -> simpViewModel.makeToast(error.message ?: error.errorCodeName) }
-        simpHandler.showToast = { type ->
-            simpViewModel.makeToast(
-                when (type) {
-                    is ToastType.ExplicitContent -> "Explicit content is blocked by your music settings."
-                    is ToastType.PlayerError -> type.error
-                    is ToastType.SponsorBlockSkip -> "Skipped ${type.category}"
-                },
-            )
-        }
-        observeSimpMusicMetadata(activity.applicationContext)
         observeJusPlayerHealth()
 
-        runCatching { startService(activity, smConnection) }
-            .onFailure { Log.w(TAG, "Unable to start SimpMusic service", it) }
-        runCatching { simpViewModel.runSmartDownloadsIfDue() }
+        // Bind ONLY the active engine at startup to keep cold start fast and avoid dual-MediaSession contention;
+        // the standby engine binds on demand when the user switches or failover triggers.
+        when (_activeEngine.value) {
+            MusicEngine.JUSPLAYER -> ensureJusPlayerBound(activity)
+            MusicEngine.SIMPMUSIC -> ensureSimpMusicBound(activity)
+        }
         onIntent(activity.intent)
     }
 
@@ -357,6 +381,12 @@ class NativeMusicFeature(
         _activeIssue.value = null
         JusPlayerHostBridge.clearPlaybackIssue()
         prefs.edit { putString(KEY_ACTIVE_ENGINE, engine.name) }
+        owner?.let { act ->
+            when (engine) {
+                MusicEngine.JUSPLAYER -> ensureJusPlayerBound(act)
+                MusicEngine.SIMPMUSIC -> ensureSimpMusicBound(act)
+            }
+        }
         onSourceSelected()
 
         if (!carryTrackQuery.isNullOrBlank()) {
@@ -403,6 +433,7 @@ class NativeMusicFeature(
             try { activity.unbindService(it) } catch (_: IllegalArgumentException) {}
         }
         jusBinding = null
+        jusServiceBound = false
         _jusPlayerConnection.value?.dispose()
         _jusPlayerConnection.value = null
 
@@ -410,6 +441,7 @@ class NativeMusicFeature(
             try { activity.unbindService(it) } catch (_: IllegalArgumentException) {}
         }
         simpBinding = null
+        simpServiceStarted = false
         activityModule?.let { unloadKoinModules(it) }
         activityModule = null
         owner = null

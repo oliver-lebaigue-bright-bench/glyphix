@@ -910,7 +910,11 @@ internal fun GlyphixApp(
                                     label = { Text("YT Music Login") },
                                 )
                             }
-                            com.glyphix.app.music.MusicIntegration.feature?.Screen(Modifier.weight(1f))
+                            if (selectedTab == Tab.Music) {
+                                com.glyphix.app.music.MusicIntegration.feature?.Screen(Modifier.weight(1f))
+                            } else {
+                                Spacer(Modifier.weight(1f))
+                            }
                         }
                     }
                     Tab.Spotify -> {

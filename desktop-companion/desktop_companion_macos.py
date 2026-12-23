@@ -32,7 +32,7 @@ DISCOVERY_PORT = 12348
 OPENRGB_PORT = 6742
 CHUNK = 1024
 FORMAT = pyaudio.paInt16
-TARGET_RATE = 44100 
+TARGET_RATE = 48000
 
 # ==============================================================================
 # PURE MONOCHROME / NOTHING OS DESIGN TOKENS (ZERO RED, ZERO GREEN)
@@ -62,12 +62,18 @@ class KeyboardHookWatcher:
 
     def start(self):
         if not HAS_PYNPUT: return
-        self.listener = keyboard.Listener(on_press=lambda k: self.on_press_callback())
-        self.listener.start()
+        try:
+            self.listener = keyboard.Listener(on_press=lambda k: self.on_press_callback())
+            self.listener.start()
+        except Exception:
+            self.listener = None
 
     def stop(self):
         if self.listener:
-            self.listener.stop()
+            try:
+                self.listener.stop()
+            except Exception:
+                pass
             self.listener = None
 
 class PureBassEngine:
@@ -236,9 +242,9 @@ class CompanionApp(ctk.CTk):
 
         self._setup_ui()
         self._refresh_audio_sources()
-        self._check_blackhole_status()
         self._start_pc_discovery_responder()
         self._update_loop()
+        self.after(700, self._check_blackhole_status)
         self.log("Ready. For system audio, please ensure BlackHole 2ch is selected.")
 
     def _start_pc_discovery_responder(self):
@@ -274,11 +280,7 @@ class CompanionApp(ctk.CTk):
     def _check_blackhole_status(self):
         has_blackhole = any("BlackHole" in d["name"] for d in self.audio_devices)
         if not has_blackhole:
-            if messagebox.askyesno("BlackHole Missing", 
-                                  "Glyphix requires the 'BlackHole' virtual audio driver to capture system audio on macOS.\n\n"
-                                  "Without it, you can only stream from your microphone.\n\n"
-                                  "Would you like to visit the download page now?"):
-                webbrowser.open("https://existential.audio/blackhole/")
+            self.log("Tip: Install BlackHole 2ch (existential.audio/blackhole) to capture Mac system audio.")
 
     def _setup_ui(self):
         # 1. TOP APP BAR / BRAND HEADER
@@ -344,8 +346,11 @@ class CompanionApp(ctk.CTk):
         # CARD 1: AUDIO SOURCE & SPECTRUM
         self._create_card(self.main_container, "AUDIO SPECTRUM & SOURCE", "Real-time FFT audio visualizer & loopback input")
 
+        audio_row = ctk.CTkFrame(self.last_card_body, fg_color="transparent")
+        audio_row.pack(fill="x", pady=(0, 10))
+
         self.audio_combo = ctk.CTkOptionMenu(
-            self.last_card_body, values=[],
+            audio_row, values=[],
             fg_color=COLOR_SURFACE_INNER,
             button_color=COLOR_BORDER,
             button_hover_color=COLOR_BORDER_LIGHT,
@@ -356,7 +361,16 @@ class CompanionApp(ctk.CTk):
             corner_radius=8, height=36,
             font=ctk.CTkFont(family=FONT_FAMILY, size=12)
         )
-        self.audio_combo.pack(fill="x", pady=(0, 10))
+        self.audio_combo.pack(side="left", fill="x", expand=True, padx=(0, 8))
+
+        self.refresh_audio_btn = ctk.CTkButton(
+            audio_row, text="↻", width=38, height=36,
+            fg_color=COLOR_SURFACE_HOVER, text_color=COLOR_TEXT_PRIMARY,
+            hover_color=COLOR_BORDER_LIGHT, corner_radius=8,
+            font=ctk.CTkFont(family=FONT_FAMILY, size=15, weight="bold"),
+            command=self._refresh_audio_sources
+        )
+        self.refresh_audio_btn.pack(side="right")
 
         viz_box = ctk.CTkFrame(
             self.last_card_body, fg_color="#08090B",
@@ -552,9 +566,15 @@ class CompanionApp(ctk.CTk):
         self.last_key_time = time.perf_counter()
 
     def _refresh_audio_sources(self):
+        self.audio_devices = get_macos_audio_devices()
         names = [d["name"] for d in self.audio_devices]
-        self.audio_combo.configure(values=names)
-        if names: self.audio_combo.set(names[0])
+        if names:
+            self.audio_combo.configure(values=names)
+            preferred = next((n for n in names if "BlackHole" in n), names[0])
+            self.audio_combo.set(preferred)
+        else:
+            self.audio_combo.configure(values=["No input devices found"])
+            self.audio_combo.set("No input devices found")
 
     def _toggle_openrgb(self):
         if self.use_openrgb.get(): threading.Thread(target=self.rgb_manager.connect, daemon=True).start()

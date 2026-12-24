@@ -171,7 +171,6 @@ namespace GlyphixDesktopCompanion
             InitializeUI();
 
             PcIpText.Text = $"{_networkEngine.LocalIP} : {NetworkEngine.UdpPort}";
-            _networkEngine.StartDiscoveryResponder();
 
             if (_settings.OpenRgbEnabled)
             {
@@ -1312,8 +1311,16 @@ namespace GlyphixDesktopCompanion
         // =====================================================================
         private void Start_Click(object sender, RoutedEventArgs e)
         {
-            if (_isStreaming) StopStreaming();
-            else StartStreaming();
+            if (_isStreaming) { StopStreaming(); return; }
+            string description = _syncMode == SyncMode.PhoneToPc
+                ? "Listen for raw PCM audio from a phone on this trusted private network? The first valid source is retained until you stop; it is not authenticated or encrypted."
+                : _syncMode == SyncMode.PcToPhone
+                    ? "Send captured playback audio to the entered private LAN address? This stream is not encrypted. Only use content you have permission to share, with a trusted device."
+                    : "Start local visual analysis of the selected playback device?";
+            var consent = System.Windows.MessageBox.Show(
+                description + "\n\nLighting effects may flash and be unsuitable for photosensitive people. Stop immediately if uncomfortable. Continue?",
+                "Start audio visualization", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+            if (consent == MessageBoxResult.Yes) StartStreaming();
         }
 
         private void StartStreaming()
@@ -1331,7 +1338,7 @@ namespace GlyphixDesktopCompanion
                 if (!_networkEngine.StartListener())
                 {
                     System.Windows.MessageBox.Show(
-                        $"Could not bind UDP port {NetworkEngine.UdpPort}. Make sure another Glyphix companion instance isn't already listening.",
+                        $"Could not bind private LAN UDP port {NetworkEngine.UdpPort}. Check your network connection and that another Glyphix companion is not listening.",
                         "Listener Error",
                         MessageBoxButton.OK,
                         MessageBoxImage.Error);
@@ -1339,6 +1346,7 @@ namespace GlyphixDesktopCompanion
                 }
 
                 _isStreaming = true;
+                _networkEngine.StartDiscoveryResponder();
                 StatusPill.Text = $"LISTENING :{NetworkEngine.UdpPort}";
                 HeroHeadlineText.Text = $"Listening on :{NetworkEngine.UdpPort}";
                 HeroSubtitleText.Text = $"Waiting for Nothing Phone audio at {_networkEngine.LocalIP}";
@@ -1349,7 +1357,7 @@ namespace GlyphixDesktopCompanion
                 if (!NetworkEngine.TryParseEndpoint(PhoneIpEntry.Text, out string host, out int port))
                 {
                     System.Windows.MessageBox.Show(
-                        "Enter a valid Nothing Phone IP address (or click Discover) first.",
+                        "Enter a numeric private IPv4 address and valid optional port (or click Discover) first.",
                         "Missing Phone IP",
                         MessageBoxButton.OK,
                         MessageBoxImage.Warning);
@@ -1465,6 +1473,7 @@ namespace GlyphixDesktopCompanion
             _audioEngine.OnPcmChunkReady = null;
             _audioEngine.Stop();
             _networkEngine.StopListener();
+            _networkEngine.StopDiscoveryResponder();
             _networkEngine.StopSender();
             _keyboardHook.Stop();
             _rgbManager.TurnOffLeds();

@@ -32,38 +32,29 @@ namespace GlyphixDesktopCompanion
 
         public static string GetLocalIPAddress()
         {
+            // Derive the address from an active private network interface, never
+            // probe a public host. Prefer an interface with an IPv4 gateway.
             try
             {
-                using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, 0);
-                socket.Connect("8.8.8.8", 65530);
-                if (socket.LocalEndPoint is IPEndPoint endPoint)
-                {
-                    return endPoint.Address.ToString();
-                }
-            }
-            catch { }
-
-            try
-            {
+                var candidates = new List<(IPAddress Address, bool HasGateway)>();
                 foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
                 {
                     if (ni.OperationalStatus != OperationalStatus.Up ||
-                        ni.NetworkInterfaceType == NetworkInterfaceType.Loopback)
-                        continue;
-
-                    foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                        ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                    var properties = ni.GetIPProperties();
+                    bool gateway = properties.GatewayAddresses.Any(g =>
+                        g.Address.AddressFamily == AddressFamily.InterNetwork && !g.Address.Equals(IPAddress.Any));
+                    foreach (var ua in properties.UnicastAddresses)
                     {
-                        if (ua.Address.AddressFamily == AddressFamily.InterNetwork &&
-                            !IPAddress.IsLoopback(ua.Address))
-                        {
-                            return ua.Address.ToString();
-                        }
+                        if (LocalPcmPolicy.IsLocal(ua.Address)) candidates.Add((ua.Address, gateway));
                     }
                 }
+                var address = candidates.OrderByDescending(c => c.HasGateway).FirstOrDefault().Address;
+                if (address != null) return address.ToString();
             }
             catch { }
 
-            return "127.0.0.1";
+            return "127.0.0.1"; // No trusted LAN address; not a normal stream target.
         }
 
         private static HashSet<string> GetAllLocalIPv4Addresses()
@@ -87,46 +78,21 @@ namespace GlyphixDesktopCompanion
         }
 
         public static bool TryParseEndpoint(string rawInput, out string host, out int port)
-        {
-            host = string.Empty;
-            port = UdpPort;
-            if (string.IsNullOrWhiteSpace(rawInput)) return false;
+            => LocalPcmPolicy.TryEndpoint(rawInput, UdpPort, out host, out port);
 
-            string clean = rawInput.Trim();
-            if (clean.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
-                clean = clean[7..];
-            else if (clean.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-                clean = clean[8..];
-
-            int slashIdx = clean.IndexOf('/');
-            if (slashIdx >= 0) clean = clean[..slashIdx];
-
-            int colonIdx = clean.IndexOf(':');
-            if (colonIdx > 0 && clean.LastIndexOf(':') == colonIdx)
-            {
-                string portPart = clean[(colonIdx + 1)..].Trim();
-                if (int.TryParse(portPart, out int parsedPort) && parsedPort > 0 && parsedPort <= 65535)
-                {
-                    port = parsedPort;
-                }
-                clean = clean[..colonIdx].Trim();
-            }
-
-            if (string.IsNullOrWhiteSpace(clean)) return false;
-            host = clean;
-            return true;
-        }
-
-        public bool StartListener()
+        public bool StartListener(string? testLoopbackAddress = null)
         {
             StopListener();
 
             try
             {
-                var client = new UdpClient();
-                client.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                bool loopback = testLoopbackAddress == "127.0.0.1";
+                string bindAddress = loopback ? testLoopbackAddress! : LocalIP;
+                if (!LocalPcmPolicy.TryLocalAddress(bindAddress, out var bindIp, loopback))
+                    throw new InvalidOperationException("No active private IPv4 LAN interface.");
+                var client = new UdpClient(AddressFamily.InterNetwork);
                 client.Client.ReceiveBufferSize = 256 * 1024;
-                client.Client.Bind(new IPEndPoint(IPAddress.Any, UdpPort));
+                client.Client.Bind(new IPEndPoint(bindIp, UdpPort));
 
                 _listener = client;
                 _listenerCts = new CancellationTokenSource();
@@ -134,16 +100,18 @@ namespace GlyphixDesktopCompanion
 
                 Task.Run(async () =>
                 {
-                    OnLog?.Invoke($"Listener active on UDP port {UdpPort}. Waiting for Nothing Phone stream...");
+                    OnLog?.Invoke($"Listener active at {bindIp}:{UdpPort}. Waiting for phone stream...");
+                    IPEndPoint? firstPeer = null;
                     while (!token.IsCancellationRequested)
                     {
                         try
                         {
                             var result = await client.ReceiveAsync(token);
-                            if (result.Buffer.Length > 0)
-                            {
-                                OnAudioDataReceived?.Invoke(result.Buffer, result.Buffer.Length, result.RemoteEndPoint);
-                            }
+                            if (!LocalPcmPolicy.IsLocal(result.RemoteEndPoint.Address, loopback) ||
+                                !LocalPcmPolicy.IsPcmLength(result.Buffer.Length)) continue;
+                            firstPeer ??= result.RemoteEndPoint;
+                            if (!firstPeer.Equals(result.RemoteEndPoint)) continue;
+                            OnAudioDataReceived?.Invoke(result.Buffer, result.Buffer.Length, result.RemoteEndPoint);
                         }
                         catch (OperationCanceledException)
                         {
@@ -184,19 +152,13 @@ namespace GlyphixDesktopCompanion
             _listenerCts = null;
         }
 
-        public bool StartSender(string host, int port = UdpPort)
+        public bool StartSender(string host, int port = UdpPort, bool testLoopback = false)
         {
             StopSender();
-
             try
             {
-                IPAddress ip;
-                if (!IPAddress.TryParse(host, out ip!))
-                {
-                    var addrs = Dns.GetHostAddresses(host);
-                    ip = addrs.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork)
-                         ?? throw new Exception($"Could not resolve IPv4 address for '{host}'.");
-                }
+                if (port is < 1 or > 65535 || !LocalPcmPolicy.TryLocalAddress(host, out var ip, testLoopback))
+                    throw new ArgumentException("Enter a numeric private IPv4 address and valid port.");
 
                 var client = new UdpClient();
                 client.Client.SendBufferSize = 256 * 1024;
@@ -228,7 +190,7 @@ namespace GlyphixDesktopCompanion
                 target = _senderTarget;
             }
 
-            if (client == null || target == null || data.Length == 0) return;
+            if (client == null || target == null || !LocalPcmPolicy.IsPcmLength(data.Length)) return;
 
             try
             {
@@ -260,6 +222,8 @@ namespace GlyphixDesktopCompanion
                 var client = new UdpClient();
                 client.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
                 client.EnableBroadcast = true;
+                if (!LocalPcmPolicy.TryLocalAddress(LocalIP, out var advertisedIp))
+                    throw new InvalidOperationException("No private IPv4 address to advertise.");
                 client.Client.Bind(new IPEndPoint(IPAddress.Any, DiscoveryPort));
 
                 _discoveryResponder = client;
@@ -274,24 +238,14 @@ namespace GlyphixDesktopCompanion
                         try
                         {
                             var result = await client.ReceiveAsync(token);
-                            if (result.Buffer.Length == 0) continue;
-
+                            if (!LocalPcmPolicy.IsLocal(result.RemoteEndPoint.Address) ||
+                                result.Buffer.Length > 64) continue;
                             string senderIp = result.RemoteEndPoint.Address.ToString();
-                            string msg = Encoding.UTF8.GetString(result.Buffer).Trim();
-
-                            // Ignore responses and our own PC->Phone discovery requests from this machine
-                            if (msg.Contains("RESPONSE", StringComparison.OrdinalIgnoreCase)) continue;
-                            if (localIps.Contains(senderIp) && msg.Equals("GLYPHIX_DISCOVERY_REQUEST", StringComparison.OrdinalIgnoreCase))
-                                continue;
-
-                            if (msg.Contains("GLYPHIX", StringComparison.OrdinalIgnoreCase) ||
-                                msg.Contains("DISCOVERY", StringComparison.OrdinalIgnoreCase))
-                            {
-                                string ip = LocalIP;
-                                byte[] resp = Encoding.UTF8.GetBytes($"GLYPHIX_PC_DISCOVERY_RESPONSE:{ip}");
-                                await client.SendAsync(resp, resp.Length, result.RemoteEndPoint);
-                                OnLog?.Invoke($"Discovery: Announced PC ({ip}) to {senderIp}");
-                            }
+                            string msg = Encoding.UTF8.GetString(result.Buffer);
+                            if (localIps.Contains(senderIp) || msg != LocalPcmPolicy.PhoneDiscoveryRequest) continue;
+                            byte[] resp = Encoding.UTF8.GetBytes(LocalPcmPolicy.PcDiscoveryResponsePrefix + advertisedIp);
+                            await client.SendAsync(resp, resp.Length, result.RemoteEndPoint);
+                            OnLog?.Invoke($"Discovery: Announced PC ({advertisedIp}) to {senderIp}");
                         }
                         catch (OperationCanceledException)
                         {
@@ -336,8 +290,10 @@ namespace GlyphixDesktopCompanion
             client.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
             client.EnableBroadcast = true;
 
-            byte[] msg = Encoding.UTF8.GetBytes("GLYPHIX_DISCOVERY_REQUEST");
-            var broadcasts = GetBroadcastAddresses();
+            if (!LocalPcmPolicy.TryLocalAddress(LocalIP, out var discoveryIp)) return null;
+            client.Client.Bind(new IPEndPoint(discoveryIp, 0));
+            byte[] msg = Encoding.UTF8.GetBytes(LocalPcmPolicy.PcDiscoveryRequest);
+            var broadcasts = GetBroadcastAddresses(discoveryIp);
 
             var deadline = DateTime.UtcNow.AddSeconds(8);
             while (DateTime.UtcNow < deadline && !ct.IsCancellationRequested)
@@ -360,18 +316,12 @@ namespace GlyphixDesktopCompanion
                     try
                     {
                         var result = await client.ReceiveAsync(windowCts.Token);
+                        if (!LocalPcmPolicy.IsLocal(result.RemoteEndPoint.Address) ||
+                            result.Buffer.Length > 64) continue;
                         string senderIp = result.RemoteEndPoint.Address.ToString();
-                        string resp = Encoding.UTF8.GetString(result.Buffer).Trim();
-
-                        // Ignore our own PC announcements or local loopback echoes
-                        if (localIps.Contains(senderIp)) continue;
-                        if (resp.Contains("GLYPHIX_PC", StringComparison.OrdinalIgnoreCase)) continue;
-
-                        if (resp.Contains("GLYPHIX_DISCOVERY_RESPONSE", StringComparison.OrdinalIgnoreCase) ||
-                            resp.Contains("GLYPHIX", StringComparison.OrdinalIgnoreCase))
-                        {
+                        string resp = Encoding.UTF8.GetString(result.Buffer);
+                        if (!localIps.Contains(senderIp) && resp == LocalPcmPolicy.PhoneDiscoveryResponse)
                             return senderIp;
-                        }
                     }
                     catch (OperationCanceledException)
                     {
@@ -390,9 +340,9 @@ namespace GlyphixDesktopCompanion
             return null;
         }
 
-        private static List<IPAddress> GetBroadcastAddresses()
+        private static List<IPAddress> GetBroadcastAddresses(IPAddress localAddress)
         {
-            var results = new HashSet<IPAddress> { IPAddress.Broadcast };
+            var results = new HashSet<IPAddress>();
 
             try
             {
@@ -404,7 +354,7 @@ namespace GlyphixDesktopCompanion
 
                     foreach (var ua in ni.GetIPProperties().UnicastAddresses)
                     {
-                        if (ua.Address.AddressFamily != AddressFamily.InterNetwork || ua.IPv4Mask == null)
+                        if (!ua.Address.Equals(localAddress) || ua.IPv4Mask == null)
                             continue;
 
                         byte[] ipBytes = ua.Address.GetAddressBytes();

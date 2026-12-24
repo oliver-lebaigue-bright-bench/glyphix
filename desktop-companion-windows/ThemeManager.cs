@@ -60,8 +60,8 @@ namespace GlyphixDesktopCompanion
         public static readonly string[] FontNames =
         {
             "Segoe UI",
-            "NType",
-            "Rondana"
+            "Arial",
+            "Tahoma"
         };
 
         private static readonly Dictionary<string, GlyphixThemePalette> Palettes = new(StringComparer.OrdinalIgnoreCase)
@@ -288,14 +288,14 @@ namespace GlyphixDesktopCompanion
         {
             return (fontName ?? "Segoe UI") switch
             {
-                "NType" => new FontFamily(new Uri("pack://application:,,,/"), "./Fonts/#NType 82"),
-                "Rondana" => new FontFamily(new Uri("pack://application:,,,/"), "./Fonts/#Rondana"),
+                "Arial" => new FontFamily("Arial, Segoe UI"),
+                "Tahoma" => new FontFamily("Tahoma, Segoe UI"),
                 _ => new FontFamily("Segoe UI Variable Text, Segoe UI")
             };
         }
 
         public static FontFamily GetNTypeFontFamily() =>
-            new(new Uri("pack://application:,,,/"), "./Fonts/#NType 82");
+            new("Segoe UI Variable Display, Segoe UI");
 
         public static void ApplyFont(ResourceDictionary resources, string? fontName)
         {

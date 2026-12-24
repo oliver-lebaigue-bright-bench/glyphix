@@ -1355,8 +1355,8 @@
                                             <TextBlock Text="Typography" Style="{StaticResource NDotCaptionStyle}" Margin="0,0,0,8"/>
                                             <UniformGrid x:Name="FontPickerGrid" Columns="3">
                                                 <RadioButton GroupName="AppFonts" Tag="Segoe UI" Content="Segoe UI" Style="{StaticResource ConnectedLeftRadioStyle}" Height="40" Margin="0,0,2,0" Checked="FontTile_Checked"/>
-                                                <RadioButton GroupName="AppFonts" Tag="NType" Content="NType" Style="{StaticResource ConnectedButtonBaseStyle}" Height="40" Margin="1,0" Checked="FontTile_Checked"/>
-                                                <RadioButton GroupName="AppFonts" Tag="Rondana" Content="Rondana" Style="{StaticResource ConnectedRightRadioStyle}" Height="40" Margin="2,0,0,0" Checked="FontTile_Checked"/>
+                                                <RadioButton GroupName="AppFonts" Tag="Arial" Content="Arial" Style="{StaticResource ConnectedButtonBaseStyle}" Height="40" Margin="1,0" Checked="FontTile_Checked"/>
+                                                <RadioButton GroupName="AppFonts" Tag="Tahoma" Content="Tahoma" Style="{StaticResource ConnectedRightRadioStyle}" Height="40" Margin="2,0,0,0" Checked="FontTile_Checked"/>
                                             </UniformGrid>
                                         </StackPanel>
                                     </Border>

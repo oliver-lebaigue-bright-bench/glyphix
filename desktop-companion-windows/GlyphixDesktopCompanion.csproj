@@ -20,11 +20,9 @@
 
   <ItemGroup>
     <Resource Include="app_icon.ico" />
-    <Resource Include="Fonts\ndot55.otf" />
-    <Resource Include="Fonts\ntype82.otf" />
-    <Resource Include="Fonts\rondana_regular.ttf" />
-    <Resource Include="Fonts\rondana_black.ttf" />
-    <Resource Include="Fonts\rondana_light.ttf" />
+    <!-- Use installed system fonts; unverified third-party font files are not shipped. -->
+    <Resource Remove="Fonts/**" />
+    <None Remove="Fonts/**" />
   </ItemGroup>
 
 </Project>

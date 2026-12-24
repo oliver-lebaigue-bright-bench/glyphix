@@ -1,0 +1,57 @@
+name: Windows desktop native QA (Christmas)
+on:
+  push:
+    branches: [release-candidate-christmas]
+    paths:
+      - 'desktop-companion-windows/**'
+      - 'tests/desktop-windows/**'
+      - '.github/workflows/desktop-windows-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: desktop-windows-qa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-startup:
+    # Even manual dispatch must not operate on main or other branches.
+    if: github.ref == 'refs/heads/release-candidate-christmas'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false'
+      DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: |
+            desktop-companion-windows
+            tests/desktop-windows
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.428'
+      - name: Run zero-only loopback tests and build unsigned Windows x64 QA executable
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $qa = Join-Path $env:RUNNER_TEMP 'glyphix-windows-qa'
+          New-Item -ItemType Directory -Path $qa | Out-Null
+          & ./desktop-companion-windows/build-release.ps1 -OutputDirectory $qa -InformationalVersion ("1.0.0+qa." + $env:GITHUB_SHA.Substring(0,7))
+          if ($LASTEXITCODE -ne 0) { throw "Windows QA build failed" }
+      - name: Verify native PE and start the WPF window (no capture or hardware)
+        shell: pwsh
+        run: |
+          & ./tests/desktop-windows/native-startup.ps1 -QaDirectory (Join-Path $env:RUNNER_TEMP 'glyphix-windows-qa')
+      - name: Retain QA evidence only, not executable or a public release
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: glyphix-windows-qa-report-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/glyphix-windows-qa/qa-report.txt
+            ${{ runner.temp }}/glyphix-windows-qa/sha256.txt
+          if-no-files-found: warn
+          retention-days: 7

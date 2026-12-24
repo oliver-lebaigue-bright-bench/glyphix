@@ -133,7 +133,7 @@ namespace GlyphixDesktopCompanion
 
         public MainWindow()
         {
-            _settings = AppSettings.Load();
+            _settings = Program.SmokeTest ? new AppSettings() : AppSettings.Load();
             ApplyAppAppearance(_settings.ThemeName, _settings.FontName, rebuildVisuals: false);
 
             InitializeComponent();
@@ -188,17 +188,15 @@ namespace GlyphixDesktopCompanion
 
             InitializeUI();
 
-            PcIpText.Text = $"{_networkEngine.LocalIP} : {NetworkEngine.UdpPort}";
-            _networkEngine.StartDiscoveryResponder();
+            PcIpText.Text = Program.SmokeTest ? "Offline smoke test" : $"{_networkEngine.LocalIP} : {NetworkEngine.UdpPort}";
+            // Discovery is available only while explicitly listening, not at launch.
 
-            if (_settings.OpenRgbEnabled)
-            {
-                Task.Run(() => ConnectOpenRgbBackground(autoLaunch: false));
-            }
+            // Saved RGB preferences are retained but no connection is authorized at launch.
 
             _renderTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
             _renderTimer.Tick += OnRenderTick;
-            _renderTimer.Start();
+            if (!Program.SmokeTest) _renderTimer.Start();
+            else IsEnabled = false;
 
             KeyDown += MainWindow_KeyDown;
             PropertyChanged += MainWindow_PropertyChanged;
@@ -307,9 +305,9 @@ namespace GlyphixDesktopCompanion
                 _selectedHeaderKey = initialHeader;
 
                 PhoneIpEntry.Text = _settings.PhoneIp ?? string.Empty;
-                OpenRgbEnable.IsChecked = _settings.OpenRgbEnabled;
-                OpenRgbTabEnable.IsChecked = _settings.OpenRgbEnabled;
-                _openRgbWanted = _settings.OpenRgbEnabled;
+                OpenRgbEnable.IsChecked = false;
+                OpenRgbTabEnable.IsChecked = false;
+                _openRgbWanted = false;
                 TypingSuppression.IsChecked = _settings.TypingSuppression;
                 _typingSuppressionEnabled = _settings.TypingSuppression;
 
@@ -353,7 +351,7 @@ namespace GlyphixDesktopCompanion
                 string activeTheme = ThemeManager.GetPalette(_settings.ThemeName).Name;
                 ActiveThemeBadge.Text = activeTheme;
                 SelectRadioByTag(ThemePickerGrid, activeTheme);
-                SelectRadioByTag(FontPickerGrid, string.IsNullOrWhiteSpace(_settings.FontName) ? "Inter" : _settings.FontName);
+                SelectRadioByTag(FontPickerGrid, ThemeManager.FontNames.Contains(_settings.FontName) ? _settings.FontName : "Inter");
 
                 RefreshAudioDevices(_settings.AudioDeviceId);
                 LoadHeaderConfigIntoUi(initialHeader);
@@ -393,7 +391,7 @@ namespace GlyphixDesktopCompanion
         private void RefreshAudioDevices(string? preferredDeviceId = null)
         {
             string? targetId = preferredDeviceId ?? (AudioSourceCombo.SelectedItem as AudioDeviceInfo)?.Id;
-            _audioDevices = AudioEngine.GetOutputDevices();
+            _audioDevices = Program.SmokeTest ? new List<AudioDeviceInfo>() : AudioEngine.GetOutputDevices();
             AudioSourceCombo.ItemsSource = _audioDevices;
 
             if (_audioDevices.Count == 0)
@@ -1031,6 +1029,7 @@ namespace GlyphixDesktopCompanion
 
         private void StartStreaming()
         {
+            if (Program.SmokeTest) return;
             Interlocked.Exchange(ref _packetsReceivedCount, 0);
             Interlocked.Exchange(ref _lastPacketReportTicksUtc, DateTime.UtcNow.Ticks);
             _rgbSuppressedBlackoutSent = false;
@@ -1047,6 +1046,7 @@ namespace GlyphixDesktopCompanion
                 }
 
                 _isStreaming = true;
+                _networkEngine.StartDiscoveryResponder();
                 StatusPill.Text = $"LISTENING :{NetworkEngine.UdpPort}";
                 HeroHeadlineText.Text = $"Listening on :{NetworkEngine.UdpPort}";
                 SpectrumModeBadge.Text = "WAITING...";
@@ -1055,7 +1055,7 @@ namespace GlyphixDesktopCompanion
             {
                 if (!NetworkEngine.TryParseEndpoint(PhoneIpEntry.Text ?? "", out string host, out int port))
                 {
-                    ShowToast("Enter a valid Nothing Phone IP address (or click Discover) first.");
+                    ShowToast("Enter a private numeric IPv4 address and valid port, or click Discover.");
                     return;
                 }
 
@@ -1115,6 +1115,7 @@ namespace GlyphixDesktopCompanion
             _audioEngine.Stop();
             _networkEngine.StopListener();
             _networkEngine.StopSender();
+            _networkEngine.StopDiscoveryResponder();
             _rgbManager.TurnOffLeds();
 
             lock (_frameLock)
@@ -1561,7 +1562,17 @@ namespace GlyphixDesktopCompanion
             if (_openRgbWanted) ScanRgb_Click(sender, e);
         }
 
-        private bool ConnectOpenRgbBackground(bool autoLaunch) => _rgbManager.Connect(autoLaunch);
+        private bool ConnectOpenRgbBackground(bool autoLaunch)
+        {
+            if (!_openRgbWanted || Program.SmokeTest) return false;
+            bool connected = _rgbManager.Connect(autoLaunch);
+            if (!_openRgbWanted)
+            {
+                _rgbManager.Disconnect();
+                return false;
+            }
+            return connected;
+        }
 
         private void ApplyDetectedHeaders(List<string> headers)
         {
@@ -1997,9 +2008,9 @@ namespace GlyphixDesktopCompanion
 
         private void SaveSettings()
         {
+            if (Program.SmokeTest) return;
             _settings.Direction = SyncModeToKey(_syncMode);
             _settings.PhoneIp = (PhoneIpEntry.Text ?? "").Trim();
-            _settings.OpenRgbEnabled = _openRgbWanted;
             _settings.TypingSuppression = _typingSuppressionEnabled;
             _settings.Sensitivity = SensSlider.Value;
             _settings.Decay = DecaySlider.Value;

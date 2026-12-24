@@ -157,6 +157,7 @@
                                 </StackPanel>
                             </Border>
 
+                            <TextBlock Text="Starting may capture audio and produce flashing effects. Phone sync sends raw audio over unauthenticated, unencrypted UDP; use a trusted private LAN only. Stop ends audio sync; switch OpenRGB off to stop hardware effects." TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="2,0,2,10"/>
                             <!-- M3 Extended FAB -->
                             <Button x:Name="StartBtn" Classes="m3-fab" Click="Start_Click">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
@@ -267,6 +268,7 @@
                                             <TextBlock Text="Sync Mode &amp; Source" Classes="m3-card-title"/>
                                             <TextBlock Text="Route audio between Nothing Phone &amp; PC, or run standalone on desktop" Classes="m3-setting-sub" Margin="0,2,0,14"/>
 
+                                            <TextBlock Text="Phone sync sends or receives raw audio using unauthenticated, unencrypted UDP. Use a trusted private LAN only. Discover broadcasts locally only when selected. Start explicitly begins the selected audio route; Stop ends it." Classes="m3-setting-sub" TextWrapping="Wrap" Margin="0,0,0,12"/>
                                             <!-- 3-Way M3 Expressive Connected Button Group -->
                                             <UniformGrid Columns="3" Margin="0,0,0,14">
                                                 <RadioButton x:Name="RbPhoneToPc" GroupName="SyncDirection" Content="Phone → Mac" Classes="m3-conn m3-conn-left" Margin="0,0,2,0" IsCheckedChanged="SyncDir_Checked"/>
@@ -354,7 +356,8 @@
                                     <!-- Hardware Sync Quick Controls Card -->
                                     <Border Classes="m3-card" Margin="0">
                                         <StackPanel>
-                                            <TextBlock Text="Hardware Sync" Classes="m3-card-title" Margin="0,0,0,14"/>
+                                            <TextBlock Text="Hardware Sync" Classes="m3-card-title" Margin="0,0,0,8"/>
+                                            <TextBlock Text="Enable only when everyone nearby is comfortable with lighting effects. OpenRGB can flash connected devices even while audio is stopped. Turn off this switch to stop hardware sync." Classes="m3-setting-sub" TextWrapping="Wrap" Margin="0,0,0,12"/>
 
                                             <DockPanel Margin="0,0,0,12">
                                                 <CheckBox x:Name="OpenRgbEnable" DockPanel.Dock="Right" Classes="m3-switch" IsCheckedChanged="OpenRgb_Toggle"/>
@@ -493,6 +496,7 @@
                                                 </StackPanel>
                                             </DockPanel>
 
+                                            <TextBlock Text="Connect or enable OpenRGB explicitly for this session. Lighting may flash; use only with the consent of everyone nearby. Switch OpenRGB off to stop its effects." Classes="m3-setting-sub" TextWrapping="Wrap" Margin="0,0,0,10"/>
                                             <UniformGrid Columns="3" Margin="-3,0,-3,14">
                                                 <Button x:Name="OpenRgbConnectBtn" Content="Connect / Scan" Classes="m3-tonal" Padding="10,6" Height="36" Margin="3,0" HorizontalAlignment="Stretch" Click="ScanRgb_Click"/>
                                                 <Button x:Name="OpenRgbTestBtn" Content="Test Flash" Classes="m3-tonal m3-secondary" Padding="10,6" Height="36" Margin="3,0" HorizontalAlignment="Stretch" Click="OpenRgbTestFlash_Click"/>
@@ -563,6 +567,7 @@
                                         <TextBlock Text="No ARGB Fans Detected" Classes="m3-card-title" HorizontalAlignment="Center"/>
                                         <TextBlock x:Name="FansEmptySubtitle" Text="Scan your OpenRGB SDK controllers to detect connected ARGB fan headers and unlock radial lighting controls." Classes="m3-setting-sub" TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,20"/>
 
+                                        <TextBlock Text="Scanning connects OpenRGB and may enable lighting effects. Switch OpenRGB off to stop them." Classes="m3-setting-sub" TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,12"/>
                                         <Button x:Name="ScanConnectedItemsBtn" Content="Scan Connected Items" Classes="m3-tonal m3-filled" Height="42" MinWidth="210" Padding="22,0" HorizontalAlignment="Center" Click="ScanRgb_Click"/>
                                     </StackPanel>
                                 </Border>
@@ -778,8 +783,8 @@
                                             <TextBlock Text="Typography" Classes="m3-caption" Margin="0,0,0,8"/>
                                             <UniformGrid x:Name="FontPickerGrid" Columns="3">
                                                 <RadioButton GroupName="AppFonts" Tag="Inter" Content="Inter" Classes="m3-conn m3-conn-left" Height="40" Margin="0,0,2,0" IsCheckedChanged="FontTile_Checked"/>
-                                                <RadioButton GroupName="AppFonts" Tag="NType" Content="NType" Classes="m3-conn" Height="40" Margin="1,0" IsCheckedChanged="FontTile_Checked"/>
-                                                <RadioButton GroupName="AppFonts" Tag="Rondana" Content="Rondana" Classes="m3-conn m3-conn-right" Height="40" Margin="2,0,0,0" IsCheckedChanged="FontTile_Checked"/>
+                                                <RadioButton GroupName="AppFonts" Tag="System" Content="System" Classes="m3-conn" Height="40" Margin="1,0" IsCheckedChanged="FontTile_Checked"/>
+                                                <RadioButton GroupName="AppFonts" Tag="Arial" Content="Arial" Classes="m3-conn m3-conn-right" Height="40" Margin="2,0,0,0" IsCheckedChanged="FontTile_Checked"/>
                                             </UniformGrid>
                                         </StackPanel>
                                     </Border>

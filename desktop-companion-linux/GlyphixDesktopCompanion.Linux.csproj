@@ -11,6 +11,9 @@
     <AssemblyName>GlyphixDesktopCompanion</AssemblyName>
     <RootNamespace>GlyphixDesktopCompanion</RootNamespace>
     <Product>Glyphix Desktop Companion (Linux)</Product>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -22,7 +25,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <AvaloniaResource Include="Assets\**" />
+    <AvaloniaResource Include="Assets\**" Exclude="Assets\Fonts\**" />
   </ItemGroup>
 
 </Project>

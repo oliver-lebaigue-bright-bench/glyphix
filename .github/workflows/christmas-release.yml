@@ -18,12 +18,15 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - name: Verify launch time and staged release
+        id: publish
         shell: bash
         run: |
           set -euo pipefail
           # No early publish, no accidental annual repeat, and no alternate release.
           [[ $(date -u +%F) == 2026-12-25 ]] || { echo 'Outside the 2026 launch date.'; exit 0; }
           [[ $(date -u +%H) -ge 12 ]] || { echo 'Release not due yet.'; exit 0; }
+          gh api "repos/$GH_REPO/releases/496476392" > "$RUNNER_TEMP/release-api.json"
+          jq -e '.id == 496476392 and .tag_name == "v1.0.0" and .name == "Glyphix v1.0.0" and .prerelease == false' "$RUNNER_TEMP/release-api.json" >/dev/null
           gh release view v1.0.0 --json isDraft,tagName,isPrerelease,name,assets,targetCommitish > "$RUNNER_TEMP/release.json"
           jq -e '.tagName == "v1.0.0" and .name == "Glyphix v1.0.0" and .isPrerelease == false' "$RUNNER_TEMP/release.json" >/dev/null
           if jq -e '.isDraft == false' "$RUNNER_TEMP/release.json" >/dev/null; then
@@ -47,3 +50,32 @@ jobs:
           test "$(find . -maxdepth 1 -type f | wc -l)" -eq "$expected_count"
           gh release edit v1.0.0 --draft=false --latest
           gh release view v1.0.0 --json isDraft,url,tagName | jq -e '.isDraft == false and .tagName == "v1.0.0"'
+          echo 'published=true' >> "$GITHUB_OUTPUT"
+      - name: Announce successful release in Discord
+        if: steps.publish.outputs.published == 'true'
+        env:
+          DISCORD_ANNOUNCEMENTS_WEBHOOK: ${{ secrets.DISCORD_ANNOUNCEMENTS_WEBHOOK }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$DISCORD_ANNOUNCEMENTS_WEBHOOK" ]]; then
+            echo '::warning::Discord webhook secret not configured; release remains published.'
+            exit 0
+          fi
+          # Do not log the URL, ping everyone, or retry ambiguous submissions.
+          python3 - <<'PYTHON'
+          import os, urllib.parse, urllib.request, json
+          url = os.environ['DISCORD_ANNOUNCEMENTS_WEBHOOK']
+          u = urllib.parse.urlsplit(url)
+          if u.scheme != 'https' or u.netloc not in ('discord.com', 'discordapp.com') or not u.path.startswith('/api/webhooks/'):
+              raise SystemExit('Invalid Discord webhook destination')
+          payload = {'content': 'Glyphix v1.0.0 is live! Download the first official release: https://github.com/oliver-lebaigue-bright-bench/glyphix/releases/tag/v1.0.0', 'allowed_mentions': {'parse': []}}
+          req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={'Content-Type': 'application/json', 'User-Agent': 'Glyphix-Release-Workflow/1.0'}, method='POST')
+          try:
+              with urllib.request.urlopen(req, timeout=20) as response:
+                  if response.status not in (200, 204):
+                      raise RuntimeError('Unexpected webhook status')
+          except Exception:
+              raise SystemExit('Discord announcement failed; release is already published.') from None
+          print('Discord announcement accepted.')
+          PYTHON

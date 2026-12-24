@@ -1,99 +1,49 @@
 name: Christmas Release
 on:
   schedule:
-    - cron: '0 12 25 12 *' # 12:00 UTC on December 25
+    - cron: '0 12 25 12 *' # 12:00 UTC on 25 December
   workflow_dispatch:
-
 permissions:
   contents: write
-
+concurrency:
+  group: glyphix-v1.0.0-publish
+  cancel-in-progress: false
 jobs:
   release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v4
-      
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-          
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          cmdline-tools-version: '16111833'
-          packages: platform-tools
-          log-accepted-android-sdk-licenses: false
-          
-      - run: sdkmanager 'platforms;android-37' 'build-tools;37.0.0' 'platforms;android-36' 'build-tools;35.0.0'
-      
-      - name: Prepare pinned integration for Mobile app
-        run: python3 simpmusic-integration/prepare.py
-        
-      - name: Build Mobile Release APK
-        env:
-          GLYPHIX_RELEASE_KEYSTORE: ${{ runner.temp }}/release.jks
-          GLYPHIX_RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD || 'GlyphixRelease2026!' }}
-          GLYPHIX_RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS || 'glyphix_release' }}
-          GLYPHIX_RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD || 'GlyphixRelease2026!' }}
+      - name: Verify launch time and staged release
+        shell: bash
         run: |
-          if [ -n "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 -d > "$GLYPHIX_RELEASE_KEYSTORE"
-          else
-            keytool -genkeypair -noprompt -keystore "$GLYPHIX_RELEASE_KEYSTORE" -storetype PKCS12 -storepass "$GLYPHIX_RELEASE_STORE_PASSWORD" -keypass "$GLYPHIX_RELEASE_KEY_PASSWORD" -alias "$GLYPHIX_RELEASE_KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Glyphix Release,OU=Glyphix Dev,O=Glyphix,L=Unknown,ST=Unknown,C=US"
+          set -euo pipefail
+          # No early publish, no accidental annual repeat, and no alternate release.
+          [[ $(date -u +%F) == 2026-12-25 ]] || { echo 'Outside the 2026 launch date.'; exit 0; }
+          [[ $(date -u +%H) -ge 12 ]] || { echo 'Release not due yet.'; exit 0; }
+          gh release view v1.0.0 --json isDraft,tagName,isPrerelease,name,assets,targetCommitish > "$RUNNER_TEMP/release.json"
+          jq -e '.tagName == "v1.0.0" and .name == "Glyphix v1.0.0" and .isPrerelease == false' "$RUNNER_TEMP/release.json" >/dev/null
+          if jq -e '.isDraft == false' "$RUNNER_TEMP/release.json" >/dev/null; then
+            echo 'Release already published; no action.'; exit 0
           fi
-          bash .simpmusic-build/gradlew -p .simpmusic-build :glyphix:assembleRelease -PglyphixStableRelease=true --no-configuration-cache
-          mkdir -p exectuables
-          cp app/build/outputs/apk/release/*.apk exectuables/glyphix-mobile-v1.0.0.apk
-          
-      - name: Build and Sign TV Release APK
-        env:
-          TV_RELEASE_KEYSTORE: ${{ runner.temp }}/release.jks
-          TV_RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD || 'GlyphixRelease2026!' }}
-          TV_RELEASE_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS || 'glyphix_release' }}
-          TV_RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD || 'GlyphixRelease2026!' }}
-        run: |
-          bash scripts/build-tv.sh assembleRelease lintRelease
-          tools="$ANDROID_HOME/build-tools/35.0.0"
-          src="tvApp/build/outputs/apk/release/GlyphixTV-release-unsigned.apk"
-          work="$(mktemp -d)"
-          "$tools/zipalign" -f -P 16 4 "$src" "$work/aligned.apk"
-          "$tools/apksigner" sign --ks "$TV_RELEASE_KEYSTORE" --ks-key-alias "$TV_RELEASE_ALIAS" \
-              --ks-pass env:TV_RELEASE_STORE_PASSWORD --key-pass env:TV_RELEASE_KEY_PASSWORD \
-              --out "$work/signed.apk" "$work/aligned.apk"
-          mkdir -p exectuables
-          cp "$work/signed.apk" exectuables/glyphix-tv-v1.0.0.apk
-
-      - name: Create Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v1.0.0
-          name: Glyphix v1.0.0
-          body_path: release_notes.md
-          files: exectuables/*
-          draft: false
-          prerelease: false
-          
-      - name: Notify Discord
-        run: |
-          # Read release notes and escape for JSON
-          NOTES=$(cat release_notes.md | jq -Rs .)
-          
-          # Create JSON payload with the release notes and link
-          jq -n --arg url "https://github.com/${{ github.repository }}/releases/tag/v1.0.0" \
-                --arg notes "$(< release_notes.md)" \
-          '{
-            content: "🎄 **Glyphix v1.0.0 has been released!** 🎄\n\nCheck it out here: \($url)",
-            embeds: [{
-              title: "Glyphix v1.0.0 Release Notes",
-              description: $notes,
-              color: 3066993
-            }]
-          }' > payload.json
-          
-          # Send to Discord
-          curl -H "Content-Type: application/json" \
-               -d @payload.json \
-               https://discord.com/api/webhooks/1545937201160781834/cqNkMpp2xMmLMCRnPosWQRWgj55CN0MdVAjL2hVWBT_pt_5dF-2id7ZLYkoJQaArLy4U
+          mkdir -p "$RUNNER_TEMP/glyphix-release-assets"
+          gh release download v1.0.0 --dir "$RUNNER_TEMP/glyphix-release-assets"
+          cd "$RUNNER_TEMP/glyphix-release-assets"
+          # Hardcoded checksums for actual signed/mobile, TV and tested companions.
+          cat > "$RUNNER_TEMP/expected-sha256.txt" <<'CHECKSUMS'
+          7051e5c45b70c0efbb77404d505d010635c7714e51474e73f9669e6fc0aa5bc7  glyphix-mobile-v1.0.0.apk
+          50ef77ef3049dacee4e0c42e0d8ca5ec5430241e16c7a5c8bc07935358ba018e  glyphix-tv-v1.0.0.apk
+          6ca51cf7126b344aa99b30439817588bd5ec7de401c2915650541d87cef1aaac  glyphix-dc-windows-v1.0.0.exe
+          89bda947b1e8b99667876a5e1cf52c86b52f75a4264b2a490d04b2ca0a62987d  glyphix-dc-macos-v1.0.0.dmg
+          7fcf6ee5cc8be7970a788f40e51956e52a85e51fa972095c7cfd9cfe9c805369  glyphix-dc-linux-v1.0.0.deb
+          0a47f5efae3a6e4e204fd59dcd0fca2b8aa3e7aa798e0150487b59a4c7a28558  glyphix-dc-windows-v1.0.0-NOTICES.txt
+          c7ea0016d36b3d8c15f6cb4442a6ba6706220acf533abe2f988dd5a2f4ed3b97  SHA256SUMS.txt
+          CHECKSUMS
+          sha256sum --check "$RUNNER_TEMP/expected-sha256.txt"
+          expected_count=$(wc -l < "$RUNNER_TEMP/expected-sha256.txt")
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq "$expected_count"
+          gh release edit v1.0.0 --draft=false --latest
+          gh release view v1.0.0 --json isDraft,url,tagName | jq -e '.isDraft == false and .tagName == "v1.0.0"'

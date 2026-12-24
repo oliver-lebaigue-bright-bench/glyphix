@@ -43,14 +43,21 @@ jobs:
           test -f "$extract/usr/share/applications/glyphix-companion.desktop"
           ! strings "$extract/usr/lib/glyphix-desktop-companion/GlyphixDesktopCompanion.dll" | grep -iE 'ntype82\.otf|rondana_[^ ]*\.ttf|Assets/Fonts'
           sha256sum "$deb"
-      - name: Install DEB and smoke-test actual idle GUI on disposable Xvfb
+      - name: Install DEB and capture actual idle Glyphix on an XFCE desktop
         shell: bash
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends ./desktop-companion-linux/dist/glyphix-dc-linux-v1.0.0.deb xvfb xauth x11-utils iproute2
+          sudo apt-get install -y --no-install-recommends ./desktop-companion-linux/dist/glyphix-dc-linux-v1.0.0.deb xvfb xauth x11-utils iproute2 dbus-x11 xfwm4 xfdesktop4 xfce4-panel xfce4-settings imagemagick
           dpkg-query -W glyphix-dc-linux
-          xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' bash desktop-companion-linux/packaging/smoke-linux.sh /usr/bin/glyphix-desktop-companion
+          mkdir -p "$RUNNER_TEMP/glyphix-linux-desktop"
+          xvfb-run -a -s '-screen 0 1600x1000x24 -nolisten tcp' dbus-run-session -- bash desktop-companion-linux/packaging/smoke-linux.sh /usr/bin/glyphix-desktop-companion "$RUNNER_TEMP/glyphix-linux-desktop/glyphix-linux-desktop.png"
+      - name: Retain full Linux desktop screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: glyphix-linux-full-desktop
+          path: ${{ runner.temp }}/glyphix-linux-desktop/glyphix-linux-desktop.png
+          if-no-files-found: error
       - name: Retain tested DEB (CI artifact only, not a release)
         uses: actions/upload-artifact@v4
         with:

@@ -268,7 +268,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             var connection: HttpURLConnection? = null
             try {
-                val url = URL("https://raw.githubusercontent.com/oliver-lebaigue-bright-bench/glyph-syncronator/main/LICENSE?t=${System.currentTimeMillis()}")
+                val url = URL("https://raw.githubusercontent.com/oliver-lebaigue-bright-bench/glyphix/main/LICENSE?t=${System.currentTimeMillis()}")
                 connection = url.openConnection() as HttpURLConnection
                 connection.useCaches = false
                 connection.connectTimeout = 5000
@@ -707,7 +707,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun fetchGitHubReleases(): List<Announcement> = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
         try {
-            val url = URL("https://api.github.com/repos/oliver-lebaigue-bright-bench/glyph-syncronator/releases?per_page=10")
+            val url = URL("https://api.github.com/repos/oliver-lebaigue-bright-bench/glyphix/releases?per_page=10")
             connection = url.openConnection() as HttpURLConnection
             connection.setRequestProperty("Accept", "application/vnd.github+json")
             connection.setRequestProperty("User-Agent", "Glyphix-App")
@@ -740,14 +740,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
 
                     var apkUrl: String? = null
+                    var bestRank = Int.MAX_VALUE
                     val assets = relObj.optJSONArray("assets")
                     if (assets != null) {
                         for (j in 0 until assets.length()) {
                             val asset = assets.getJSONObject(j)
-                            val assetName = asset.optString("name", "")
-                            if (assetName.endsWith(".apk", ignoreCase = true)) {
-                                apkUrl = asset.optString("browser_download_url")
-                                break
+                            val candidate = asset.optString("browser_download_url")
+                            val rank = com.glyphix.app.logic.update.ReleaseAssets.rank(asset.optString("name"), android.os.Build.SUPPORTED_ABIS)
+                            if (rank < bestRank && candidate.startsWith("https://")) {
+                                apkUrl = candidate
+                                bestRank = rank
                             }
                         }
                     }
@@ -793,7 +795,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     if (latestRelease != null && latestRelease.version != null && isNewerVersion(latestRelease.version, BuildConfig.VERSION_NAME)) {
                         _appUpdateStatus.value = AppUpdateStatus.Available(
                             version = latestRelease.version,
-                            url = latestRelease.link ?: "https://github.com/oliver-lebaigue-bright-bench/glyph-syncronator/releases",
+                            url = latestRelease.link ?: "https://github.com/oliver-lebaigue-bright-bench/glyphix/releases",
                             apkUrl = latestRelease.apkUrl,
                             title = latestRelease.title,
                             changelog = latestRelease.message
@@ -1114,7 +1116,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 Log.d("MainViewModel", "Checking remote config version...")
                 val url =
-                    URL("https://raw.githubusercontent.com/oliver-lebaigue-bright-bench/glyph-syncronator/main/zones.config?t=${System.currentTimeMillis()}")
+                    URL("https://raw.githubusercontent.com/oliver-lebaigue-bright-bench/glyphix/main/zones.config?t=${System.currentTimeMillis()}")
                 connection = url.openConnection() as HttpURLConnection
                 connection.useCaches = false
                 connection.connectTimeout = 5000
@@ -1206,7 +1208,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         var connection: HttpURLConnection? = null
         return try {
             Log.d("MainViewModel", "Performing zones.config update...")
-            val url = URL("https://raw.githubusercontent.com/oliver-lebaigue-bright-bench/glyph-syncronator/main/zones.config?t=${System.currentTimeMillis()}")
+            val url = URL("https://raw.githubusercontent.com/oliver-lebaigue-bright-bench/glyphix/main/zones.config?t=${System.currentTimeMillis()}")
             connection = withContext(Dispatchers.IO) {
                 url.openConnection()
             } as HttpURLConnection

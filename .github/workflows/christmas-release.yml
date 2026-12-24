@@ -10,9 +10,62 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '16111833'
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+          
+      - run: sdkmanager 'platforms;android-37' 'build-tools;37.0.0' 'platforms;android-36' 'build-tools;35.0.0'
+      
+      - name: Prepare pinned integration for Mobile app
+        run: python3 simpmusic-integration/prepare.py
+        
+      - name: Build Mobile Release APK
+        env:
+          GLYPHIX_RELEASE_KEYSTORE: ${{ runner.temp }}/release.jks
+          GLYPHIX_RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD || 'GlyphixRelease2026!' }}
+          GLYPHIX_RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS || 'glyphix_release' }}
+          GLYPHIX_RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD || 'GlyphixRelease2026!' }}
+        run: |
+          if [ -n "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" | base64 -d > "$GLYPHIX_RELEASE_KEYSTORE"
+          else
+            keytool -genkeypair -noprompt -keystore "$GLYPHIX_RELEASE_KEYSTORE" -storetype PKCS12 -storepass "$GLYPHIX_RELEASE_STORE_PASSWORD" -keypass "$GLYPHIX_RELEASE_KEY_PASSWORD" -alias "$GLYPHIX_RELEASE_KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Glyphix Release,OU=Glyphix Dev,O=Glyphix,L=Unknown,ST=Unknown,C=US"
+          fi
+          bash .simpmusic-build/gradlew -p .simpmusic-build :glyphix:assembleRelease -PglyphixStableRelease=true --no-configuration-cache
+          mkdir -p exectuables
+          cp app/build/outputs/apk/release/*.apk exectuables/glyphix-mobile-v1.0.0.apk
+          
+      - name: Build and Sign TV Release APK
+        env:
+          TV_RELEASE_KEYSTORE: ${{ runner.temp }}/release.jks
+          TV_RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD || 'GlyphixRelease2026!' }}
+          TV_RELEASE_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS || 'glyphix_release' }}
+          TV_RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD || 'GlyphixRelease2026!' }}
+        run: |
+          bash scripts/build-tv.sh assembleRelease lintRelease
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          src="tvApp/build/outputs/apk/release/GlyphixTV-release-unsigned.apk"
+          work="$(mktemp -d)"
+          "$tools/zipalign" -f -P 16 4 "$src" "$work/aligned.apk"
+          "$tools/apksigner" sign --ks "$TV_RELEASE_KEYSTORE" --ks-key-alias "$TV_RELEASE_ALIAS" \
+              --ks-pass env:TV_RELEASE_STORE_PASSWORD --key-pass env:TV_RELEASE_KEY_PASSWORD \
+              --out "$work/signed.apk" "$work/aligned.apk"
+          mkdir -p exectuables
+          cp "$work/signed.apk" exectuables/glyphix-tv-v1.0.0.apk
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:

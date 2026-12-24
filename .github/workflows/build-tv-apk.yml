@@ -10,6 +10,10 @@ permissions:
   contents: read
 jobs:
   android-tv:
+    if: |
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && (contains(github.event.head_commit.message, 'tv') || contains(github.event.head_commit.message, 'TV'))) ||
+      (github.event_name == 'pull_request' && (contains(github.event.pull_request.title, 'tv') || contains(github.event.pull_request.title, 'TV')))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

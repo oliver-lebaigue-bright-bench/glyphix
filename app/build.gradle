@@ -23,7 +23,8 @@ android {
 
     sourceSets {
         main {
-            java.srcDir 'src/standalone/java'
+            // AGP built-in Kotlin requires additional Kotlin roots in the Kotlin source set.
+            kotlin.directories.add('src/standalone/java')
         }
     }
 

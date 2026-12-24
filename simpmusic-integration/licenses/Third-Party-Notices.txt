@@ -1,0 +1,12 @@
+# Integrated music component notices
+
+Original Glyphix source: MIT, copyright 2026 Glyphix Project Contributors.
+JusPlayer / Greeny-Goblins / ArchiveTune and contributing components: GPLv3.
+SimpMusic and SimpMusic core and contributors: GPLv3; native integration
+modifications with GPL-3.0-only headers retain their notices.
+PipePipeExtractor / NewPipe: GPLv3 or later as stated by the upstream NewPipe.java
+header; original NewPipe copyright Christian Schabesberger and contributors.
+Glyphix's build-time TLS correction preserves upstream notices.
+The exact pinned sources and patches, with build instructions and provenance,
+are described in the repository's Docs/Christmas-corresponding-source.md.
+Other dependencies retain their respective licences and notices.

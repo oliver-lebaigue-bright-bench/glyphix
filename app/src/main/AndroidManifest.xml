@@ -52,6 +52,8 @@
         android:theme="@style/Theme.Glyphix"
         tools:ignore="UnusedAttribute">
 
+        <meta-data android:name="firebase_analytics_collection_deactivated" android:value="true" />
+        <meta-data android:name="google_analytics_adid_collection_enabled" android:value="false" />
         <meta-data android:name="NothingKey" android:value="4fce0591-cbd9-4b1d-9cd0-646a2d2aecea" />
 
         <activity

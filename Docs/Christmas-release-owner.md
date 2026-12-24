@@ -2,6 +2,12 @@
 
 The Christmas branch is separate from main and Glyphix 2. Run the following only on the release owner's machine. The unified phone app has production version **1.0.0**, Android version code **12** (higher than RC2's 11), minimum API 26, target API 36. A pre-release/debug APK is not a suitable stable artifact.
 
+## Fast path for the release owner
+
+Pull the latest Christmas branch and from the repository root run `bash scripts/build-christmas-release.sh`.
+Supply the official key file path, alias and passwords privately in its prompts. It does not publish; it compiles and verifies the APK, and only then creates `dist/glyphix-v1.0.0.apk`.
+If the key has never been created, the release owner must create and securely preserve it first. Never send the keystore or secret values to collaborators. Signer continuity and actual device acceptance remain mandatory.
+
 ## Build and independently verify
 
 1. Pull the latest Christmas branch with a fast-forward only, confirm the exact intended commit, and keep the signing material private. Use the already-authorized production signing identity (never the debug or QA key). The release owner supplies the four build environment variables securely: `GLYPHIX_RELEASE_KEYSTORE`, `GLYPHIX_RELEASE_STORE_PASSWORD`, `GLYPHIX_RELEASE_KEY_ALIAS`, `GLYPHIX_RELEASE_KEY_PASSWORD`. Do not send or commit them.

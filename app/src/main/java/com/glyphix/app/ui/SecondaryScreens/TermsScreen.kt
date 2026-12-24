@@ -34,7 +34,7 @@ internal fun TermsScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(stringResource(R.string.terms_title), style = MaterialTheme.typography.headlineMedium)
-            Text(stringResource(R.string.terms_draft_label, TermsAcceptancePolicy.VERSION),
+            Text(stringResource(R.string.terms_version_label, TermsAcceptancePolicy.VERSION),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Column(
                 modifier = Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),

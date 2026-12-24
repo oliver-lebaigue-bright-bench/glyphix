@@ -10,3 +10,13 @@
     private <fields>;
     public <fields>;
 }
+
+
+# Rhino's optional desktop JavaBeans-to-JSON bridge is never selected by the
+# Android runtime (class access denied, safe standard objects, no BEAN converter).
+# Keep the normal Android direct runtime; do not broadly suppress missing classes.
+-dontwarn java.beans.BeanDescriptor
+-dontwarn java.beans.BeanInfo
+-dontwarn java.beans.IntrospectionException
+-dontwarn java.beans.Introspector
+-dontwarn java.beans.PropertyDescriptor

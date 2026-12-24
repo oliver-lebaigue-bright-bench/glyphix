@@ -240,43 +240,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun hideLicense() { _isShowingLicense.value = false }
 
     fun fetchLicense() {
+        // Licence notices must correspond to this binary, not a moving main branch.
         viewModelScope.launch(Dispatchers.IO) {
-            if (_licenseStatus.value !is LicenseStatus.Success) {
-                _licenseStatus.value = LicenseStatus.Loading
-            }
-            var connection: HttpURLConnection? = null
-            try {
-                val url = URL("https://raw.githubusercontent.com/oliver-lebaigue-bright-bench/glyphix/main/LICENSE?t=${System.currentTimeMillis()}")
-                connection = url.openConnection() as HttpURLConnection
-                connection.useCaches = false
-                connection.connectTimeout = 5000
-                connection.readTimeout = 5000
-
-                if (connection.responseCode == HttpURLConnection.HTTP_OK) {
-                    val content = connection.inputStream.bufferedReader().use { it.readText() }
-                    if (content.isNotBlank()) {
-                        _licenseStatus.value = LicenseStatus.Success(content)
-                    }
-                } else if (_licenseStatus.value !is LicenseStatus.Success) {
-                    val bundled = loadBundledLicense()
-                    if (bundled.isNotBlank()) {
-                        _licenseStatus.value = LicenseStatus.Success(bundled)
-                    } else {
-                        _licenseStatus.value = LicenseStatus.Error("Failed to load license: ${connection.responseCode}")
-                    }
-                }
-            } catch (e: Exception) {
-                if (_licenseStatus.value !is LicenseStatus.Success) {
-                    val bundled = loadBundledLicense()
-                    if (bundled.isNotBlank()) {
-                        _licenseStatus.value = LicenseStatus.Success(bundled)
-                    } else {
-                        _licenseStatus.value = LicenseStatus.Error(e.message ?: "Unknown error")
-                    }
-                }
-            } finally {
-                connection?.disconnect()
-            }
+            val bundled = loadBundledLicense()
+            _licenseStatus.value = if (bundled.isNotBlank()) LicenseStatus.Success(bundled)
+                else LicenseStatus.Error("Bundled licence is unavailable")
         }
     }
 

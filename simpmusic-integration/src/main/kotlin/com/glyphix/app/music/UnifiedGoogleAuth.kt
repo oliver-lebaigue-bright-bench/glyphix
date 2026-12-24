@@ -6,6 +6,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.http.SslError
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.view.ViewGroup
 import android.webkit.SslErrorHandler
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -293,6 +295,7 @@ class UnifiedGoogleAuthManager(
         var isFinishing by remember { mutableStateOf(false) }
         var ready by remember { mutableStateOf(false) }
         var blocked by remember { mutableStateOf(false) }
+        var renderFailed by remember { mutableStateOf(false) }
         var webView by remember { mutableStateOf<WebView?>(null) }
 
         DisposableEffect(Unit) {
@@ -352,7 +355,9 @@ class UnifiedGoogleAuthManager(
                     }
                 ) { Text("Connect music session on this device") }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    AndroidView(
+                    if (renderFailed) {
+                        Text("The sign-in page stopped unexpectedly. Close this window and retry when ready.", Modifier.padding(16.dp))
+                    } else AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
                             WebView(ctx).apply {
@@ -399,6 +404,15 @@ class UnifiedGoogleAuthManager(
                                                 manager.getCookie(MusicSessionPolicy.MUSIC_ORIGIN)
                                             ) != null
                                         }
+                                    }
+
+                                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                                        ready = false
+                                        renderFailed = true
+                                        if (webView === view) webView = null
+                                        (view.parent as? ViewGroup)?.removeView(view)
+                                        view.destroy()
+                                        return true
                                     }
 
                                     override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {

@@ -5,8 +5,8 @@ import java.util.Arrays;
 
 /** Version-bound local acknowledgement; a material text change must increment VERSION. */
 public final class TermsAcceptancePolicy {
-    // Release owner must approve the draft wording and bump the version before release.
-    public static final String VERSION = "2026-12-24-draft-1";
+    // Terms review approved by the release owner, as reported by Colm on 24 December.
+    public static final String VERSION = "2026-12-24-v1";
     private static final byte[] CURRENT = ("glyphix-terms:" + VERSION + "\n").getBytes(StandardCharsets.US_ASCII);
     public static final int RECORD_BYTES = CURRENT.length;
 

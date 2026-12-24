@@ -1313,7 +1313,7 @@ public class AudioCaptureService extends Service {
                     }
                     mProjection.registerCallback(mProjectionCallback, mWorkerHandler);
                 } else if (source == CaptureSource.MIC) {
-                    if (Build.VERSION.SDK_INT >= 29 && ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    if (Build.VERSION.SDK_INT >= 30 && ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                         startForeground(NOTIF_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
                     } else if (Build.VERSION.SDK_INT >= 34) {
                         startForeground(NOTIF_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
@@ -2111,89 +2111,73 @@ public class AudioCaptureService extends Service {
         Log.d(TAG, "Exited capture loop");
     }
 
-    private boolean mPcStreamEnabled = false;
-    private String mPcStreamTargetIp = "";
+    private volatile boolean mPcStreamEnabled = false;
+    private volatile String mPcStreamTargetIp = "";
     private volatile InetAddress mPcStreamTargetAddr = null;
     private volatile DatagramSocket mPcStreamSocket = null;
+    private final Object mPcStreamLock = new Object();
     private static final int PC_STREAM_PORT = 12347;
     public static final kotlinx.coroutines.flow.MutableStateFlow<Integer> sPcPacketsSent = kotlinx.coroutines.flow.StateFlowKt.MutableStateFlow(0);
     public kotlinx.coroutines.flow.StateFlow<Integer> pcPacketsSentFlow() { return sPcPacketsSent; }
 
     public void setPcStreamEnabled(boolean enabled) {
-        mPcStreamEnabled = enabled;
-        getSharedPreferences(APP_PREFS_NAME, MODE_PRIVATE).edit().putBoolean("pc_stream_enabled", enabled).apply();
+        synchronized (mPcStreamLock) {
+            mPcStreamEnabled = enabled && mPcStreamTargetAddr != null &&
+                    com.glyphix.app.logic.terms.TermsStore.hasAccepted(this);
+            // Do not restore an audio transmission automatically on the next launch.
+            getSharedPreferences(APP_PREFS_NAME, MODE_PRIVATE).edit().remove("pc_stream_enabled").apply();
+            if (!mPcStreamEnabled && mPcStreamSocket != null) {
+                mPcStreamSocket.close();
+                mPcStreamSocket = null;
+            }
+        }
     }
 
-    public boolean getPcStreamEnabled() {
-        return mPcStreamEnabled;
-    }
+    public boolean getPcStreamEnabled() { return mPcStreamEnabled; }
 
     public static String sanitizeIpAddress(String input) {
-        if (input == null) return "";
-        String clean = input.trim();
-        if (clean.startsWith("http://") || clean.startsWith("https://")) {
-            clean = clean.replaceFirst("^https?://", "");
-        }
-        if (clean.contains("/")) {
-            clean = clean.substring(0, clean.indexOf('/'));
-        }
-        if (clean.contains(":") && !clean.contains("::")) {
-            String[] parts = clean.split(":");
-            clean = parts[0].trim();
-        }
-        return clean.trim();
+        return com.glyphix.app.logic.network.LocalPcAddress.valid(input) ? input.trim() : "";
     }
 
     public void setPcStreamTargetIp(String ip) {
         final String cleanIp = sanitizeIpAddress(ip);
-        mPcStreamTargetIp = cleanIp;
-        getSharedPreferences(APP_PREFS_NAME, MODE_PRIVATE).edit().putString("pc_stream_target_ip", cleanIp).apply();
-        new Thread(() -> {
-            try {
-                mPcStreamTargetAddr = (!cleanIp.isEmpty()) ? InetAddress.getByName(cleanIp) : null;
-                Log.d(TAG, "Resolved PC Stream Target IP: " + cleanIp + " -> " + mPcStreamTargetAddr);
-            } catch (Exception e) {
-                Log.e(TAG, "Failed to resolve PC Stream Target IP: " + cleanIp, e);
-                mPcStreamTargetAddr = null;
+        synchronized (mPcStreamLock) {
+            if (cleanIp.equals(mPcStreamTargetIp)) return;
+            // Editing/discovering a new destination invalidates prior consent.
+            setPcStreamEnabled(false);
+            mPcStreamTargetIp = cleanIp;
+            mPcStreamTargetAddr = null;
+            byte[] raw = com.glyphix.app.logic.network.LocalPcAddress.parse(cleanIp);
+            if (raw != null) {
+                try { mPcStreamTargetAddr = InetAddress.getByAddress(raw); }
+                catch (java.net.UnknownHostException ignored) {}
             }
-        }, "PcIpResolveThread").start();
+            getSharedPreferences(APP_PREFS_NAME, MODE_PRIVATE).edit().putString("pc_stream_target_ip", cleanIp).apply();
+        }
     }
 
-    public String getPcStreamTargetIp() {
-        return mPcStreamTargetIp;
-    }
+    public String getPcStreamTargetIp() { return mPcStreamTargetIp; }
 
     private void sendPcmToPc(short[] pcm, int samples) {
-        if (!mPcStreamEnabled || pcm == null || samples <= 0) return;
-        InetAddress target = mPcStreamTargetAddr;
-        if (target == null) {
-            String ip = mPcStreamTargetIp;
-            if (ip != null && !ip.isEmpty()) {
-                try {
-                    target = InetAddress.getByName(ip);
-                    mPcStreamTargetAddr = target;
-                } catch (Exception ignored) {
-                    return;
+        if (pcm == null || samples <= 0 || samples > pcm.length || samples > 32753) return;
+        synchronized (mPcStreamLock) {
+            if (!mPcStreamEnabled || mPcStreamTargetAddr == null || !mCapturing) return;
+            try {
+                if (mPcStreamSocket == null || mPcStreamSocket.isClosed()) {
+                    mPcStreamSocket = new DatagramSocket();
+                    mPcStreamSocket.setSendBufferSize(64 * 1024);
                 }
-            } else {
-                return;
-            }
+                int byteCount = samples * 2;
+                byte[] buf = new byte[byteCount];
+                for (int i = 0; i < samples; i++) {
+                    buf[i * 2] = (byte) (pcm[i] & 0xFF);
+                    buf[i * 2 + 1] = (byte) ((pcm[i] >> 8) & 0xFF);
+                }
+                DatagramPacket packet = new DatagramPacket(buf, byteCount, mPcStreamTargetAddr, PC_STREAM_PORT);
+                mPcStreamSocket.send(packet);
+                sPcPacketsSent.setValue(sPcPacketsSent.getValue() + 1);
+            } catch (Exception ignored) {}
         }
-        try {
-            if (mPcStreamSocket == null || mPcStreamSocket.isClosed()) {
-                mPcStreamSocket = new DatagramSocket();
-                mPcStreamSocket.setSendBufferSize(64 * 1024);
-            }
-            int byteCount = samples * 2;
-            byte[] buf = new byte[byteCount];
-            for (int i = 0; i < samples; i++) {
-                buf[i * 2] = (byte) (pcm[i] & 0xFF);
-                buf[i * 2 + 1] = (byte) ((pcm[i] >> 8) & 0xFF);
-            }
-            DatagramPacket packet = new DatagramPacket(buf, byteCount, target, PC_STREAM_PORT);
-            mPcStreamSocket.send(packet);
-            sPcPacketsSent.setValue(sPcPacketsSent.getValue() + 1);
-        } catch (Exception ignored) {}
     }
 
     public void discoverPcCompanion(Consumer<String> onFound) {

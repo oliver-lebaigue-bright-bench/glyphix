@@ -1,5 +1,5 @@
 # Glyphix — use terms and safety warning
-**Draft: maintainer review required before publication.**
+**Oliver approved the proposed terms, as reported by Colm on 24 December.** This version incorporates clarified network and telemetry disclosures; final publisher privacy and distribution sign-off remains separate.
 This is the actual English in-app wording. Acceptance is versioned, local, and requires two unchecked boxes. Decline exits. The draft must not be interpreted as replacing existing open-source licences, overriding legal rights or consenting to all personal-data processing.
 
 ## Important: flashing lights and patterns
@@ -8,7 +8,7 @@ Glyphix can produce flashing or rapidly changing lights, on-screen patterns, vib
 
 ## You control capture
 
-Choose your audio source and explicitly start visualization. Android may request microphone, playback capture, notifications, overlay or nearby-device permissions for selected features; decline permissions you do not want to grant. This agreement does not grant Android permissions or consent to transmit audio. The PC/network streaming options can transmit audio to configured devices on the network; use them only on trusted networks, with permission from affected people. Stop visualization or disable the relevant feature to end the session.
+Choose your audio source and explicitly start visualization. Android may request microphone, playback capture, notifications, overlay or nearby-device permissions for selected features; decline permissions you do not want to grant. This agreement does not grant Android permissions or consent to transmit audio. The legacy PC/network streaming options can transmit unencrypted audio; other people on the network may be able to access it. Use them only on trusted local networks, with permission from affected people. Phone-to-PC streaming accepts private IPv4 addresses and must be turned on again after changing the destination. Stop visualization or disable the relevant feature to end the session.
 
 ## Music and third-party accounts
 
@@ -16,7 +16,7 @@ Built-in and connected music services have their own rules, account, privacy and
 
 ## Data and permissions
 
-Glyphix stores settings on your device, and account, community, update and optional online integrations may communicate with their service providers. The app includes usage analytics features. This acceptance record is stored locally on this device and is not an account identifier or blanket consent to optional analytics, data sharing or other processing. Review device permissions and service-specific privacy information before using these features. A full, accurate privacy notice for the release must be supplied by the maintainer, including actual processing purposes, providers, retention and your rights.
+Glyphix stores settings and usage counters on your device. Account, community, update and optional online integrations communicate with their service providers. The online guest flow may create an anonymous account identifier; signed-in profiles, community presets, leaderboard and aggregated service statistics may synchronize with Firebase. Firebase Analytics usage-event and advertising-ID collection are disabled in this release. This acceptance record is stored locally on this device and does not consent to data sharing or other optional processing. Review device permissions and service-specific privacy information before using these features. A full, accurate privacy notice for the release must be supplied by the maintainer, including actual processing purposes, providers, retention and your rights.
 
 ## Responsible use and availability
 

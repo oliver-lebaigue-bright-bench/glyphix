@@ -78,6 +78,7 @@ import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import dagger.hilt.android.AndroidEntryPoint
@@ -258,8 +259,12 @@ class MainActivity : ComponentActivity() {
                 }
             } catch (_: GetCredentialCancellationException) {
                 return@launch
-            } catch (e: Exception) {
-                Log.w("MainActivity", "Credential Manager sign-in unavailable", e)
+            } catch (_: NoCredentialException) {
+                // Older providers without an eligible credential can use the registered legacy flow.
+            } catch (_: GetCredentialException) {
+                Log.w("MainActivity", "Credential Manager sign-in unavailable")
+            } catch (_: Exception) {
+                Log.w("MainActivity", "Credential Manager could not complete sign-in")
             }
             launchLegacyGoogleSignIn(webClientId)
         }
@@ -601,10 +606,10 @@ class MainActivity : ComponentActivity() {
             it.setEdgeTopEnabled(viewModel.edgeTopEnabled.value)
             it.setEdgeBottomEnabled(viewModel.edgeBottomEnabled.value)
 
-            it.setPcStreamEnabled(viewModel.isPcStreamingActive.value)
             if (viewModel.pcCompanionIp.value.isNotEmpty()) {
                 it.setPcStreamTargetIp(viewModel.pcCompanionIp.value)
             }
+            it.setPcStreamEnabled(viewModel.isPcStreamingActive.value)
         }
     }
 
@@ -898,21 +903,28 @@ internal fun GlyphixApp(
                             pcCompanionIp = pcCompanionIp,
                             isPcStreamingActive = isPcStreamingActive,
                             onTogglePcStream = { enabled ->
-                                viewModel.setPcStreamingActive(enabled)
-                                MainActivity.serviceStatic?.setPcStreamEnabled(enabled)
-                                if (enabled && !isRunning) {
-                                    onToggleVisualizer()
+                                val valid = !enabled || com.glyphix.app.logic.network.LocalPcAddress.valid(pcCompanionIp)
+                                if (!valid) {
+                                    Toast.makeText(context, "Enter a private IPv4 address on your trusted local network.", Toast.LENGTH_LONG).show()
+                                } else {
+                                    viewModel.setPcStreamingActive(enabled)
+                                    MainActivity.serviceStatic?.setPcStreamEnabled(enabled)
+                                    if (enabled && !isRunning) onToggleVisualizer()
                                 }
                             },
                             onPcIpChanged = { ip ->
+                                viewModel.setPcStreamingActive(false)
                                 viewModel.setPcCompanionIp(ip)
+                                MainActivity.serviceStatic?.setPcStreamEnabled(false)
                                 MainActivity.serviceStatic?.setPcStreamTargetIp(ip)
                             },
                             onDiscoverPc = {
                                 Toast.makeText(context, "Searching for PC Companion...", Toast.LENGTH_SHORT).show()
                                 MainActivity.serviceStatic?.discoverPcCompanion { ip ->
                                     if (!ip.isNullOrBlank()) {
+                                        viewModel.setPcStreamingActive(false)
                                         viewModel.setPcCompanionIp(ip)
+                                        MainActivity.serviceStatic?.setPcStreamEnabled(false)
                                         MainActivity.serviceStatic?.setPcStreamTargetIp(ip)
                                         Toast.makeText(context, "Found PC Companion at $ip", Toast.LENGTH_SHORT).show()
                                     } else {

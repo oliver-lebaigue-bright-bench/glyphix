@@ -20,7 +20,7 @@ REQUIRED_ABIS = {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"}
 KNOWN_DEBUG = "bd4ff9573f6335ae6e388ca5ada6a38455e2fc650fbcd2e004ba6c2d1a13d09c"
 NOTICE_ASSETS = {
     "assets/SimpMusic-GPL-3.0.txt", "assets/JusPlayer-GPL-3.0.txt",
-    "assets/Core-LICENSE.txt",
+    "assets/Core-LICENSE.txt", "assets/PipePipe-GPL-3.0.txt", "assets/Third-Party-Notices.txt",
 }
 
 def fingerprint(value):
@@ -82,6 +82,11 @@ def evaluate_manifest(tree, resources):
             errors.append("Music service not disabled by default before first-launch agreement: " + service)
     if not re.search(r"color/glyphix_launcher_background[^\n]*\n[^\n]*#ffd5fc2d", resources, re.I):
         errors.append("Corrected hi-vis launcher background is missing.")
+    for name in ("firebase_analytics_collection_deactivated", "google_analytics_adid_collection_enabled"):
+        match = re.search(r"(?m)^[ \t]*A: [^\n]*:name\([^)]*\)=\"" + name + r"\"[^\n]*\n((?:[ \t]+A:[^\n]*\n)*)", tree)
+        expected = "true" if name.endswith("deactivated") else "false"
+        if not match or not re.search(r"android:value\([^)]*\)=" + expected, match.group(1)):
+            errors.append("Analytics privacy flag missing or incorrect: " + name)
     for name in ("terms_title", "terms_check_terms", "terms_check_warning"):
         if ("string/" + name) not in resources:
             errors.append("Missing first-launch consent resource: " + name)
@@ -111,6 +116,10 @@ def main():
                 raise ValueError("Archive contains duplicate entries.")
             if archive.testzip() is not None:
                 raise ValueError("Archive integrity check failed.")
+            host_notice = archive.read("assets/LICENSE").decode("utf-8")
+            if not host_notice.startswith("# MIT LICENSE") or "third-party" not in host_notice.lower():
+                raise ValueError("Bundled host MIT and component attribution notice is missing.")
+
         errors, report = evaluate(badging, signing, set(members), expected)
         aapt = str(args.build_tools / ("aapt2" + suffix))
         tree = subprocess.run([aapt, "dump", "xmltree", str(apk), "--file", "AndroidManifest.xml"],

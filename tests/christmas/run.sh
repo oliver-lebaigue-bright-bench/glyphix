@@ -17,3 +17,5 @@ bash tests/safety/strobe/run.sh
 
 bash tests/terms/run.sh
 PYTHONDONTWRITEBYTECODE=1 python3 tests/christmas/test-glyph-bars.py
+
+PYTHONDONTWRITEBYTECODE=1 python3 tests/christmas/test-license-privacy.py

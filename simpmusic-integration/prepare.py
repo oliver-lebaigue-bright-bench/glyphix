@@ -12,6 +12,7 @@ import tarfile
 import tempfile
 from android_extras import prepare_android_extras
 from jusplayer_adapter import JUSPLAYER_SUBMODULES, prepare_jusplayer
+from pipepipe_tls_patch import add_exclusive_repository, prepare_patched_pipepipe
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -46,6 +47,7 @@ def main():
     parser.add_argument('--simpmusic-source', type=Path, help='Optional existing SimpMusic Git checkout')
     parser.add_argument('--core-source', type=Path, help='Optional existing SimpMusic core Git checkout')
     parser.add_argument('--jusplayer-source', type=Path, help='Optional existing Greeny-Goblins Git checkout (with initialized submodules)')
+    parser.add_argument('--dependency-cache', type=Path, help='Optional Gradle modules-2/files-2.1 cache for pinned TLS patch inputs')
     parser.add_argument('--foss', action='store_true', help='Use upstream no-op Cast and Last.fm modules')
     parser.add_argument('--credentials', type=Path, help='Optional .properties file with LASTFM_API_KEY, LASTFM_SECRET or SENTRY_DSN')
     args = parser.parse_args()
@@ -100,7 +102,7 @@ def main():
             script.write_text(text)
 
         # 4. Wire unified settings.gradle.kts: SimpMusic libraries + JusPlayer libraries + Glyphix host
-        settings = (source / 'settings.gradle.kts').read_text()
+        settings = add_exclusive_repository((source / 'settings.gradle.kts').read_text())
         for module in ['androidApp', 'vivoAndroidApp', 'desktopApp']:
             settings = settings.replace('    ":' + module + '",\n', '')
 
@@ -122,6 +124,7 @@ def main():
             'plugins {\n    id("com.google.gms.google-services") version "4.4.4" apply false\n    id("com.google.dagger.hilt.android") version "2.60.1" apply false',
             1,
         )
+        build_text += '\napply(from = "../simpmusic-integration/verify-pipepipe.gradle")\n'
         (source / 'build.gradle.kts').write_text(build_text)
 
         toml_path = source / 'gradle/libs.versions.toml'
@@ -156,6 +159,7 @@ def main():
 
         extras = prepare_android_extras(source, ROOT)
         print('Prepared SimpMusic Android extras:', extras[0], 'source files with resolved resources')
+        prepare_patched_pipepipe(source, args.dependency_cache)
         (source / '.glyphix-generated').write_text(json.dumps(lock, indent=2) + '\n')
         if output.exists():
             shutil.rmtree(output)

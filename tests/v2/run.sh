@@ -16,7 +16,7 @@ done
 keytool_bin=${JAVA_HOME:+"$JAVA_HOME/bin/"}keytool
 keystore="$out/loopback-test.p12"
 "$keytool_bin" -genkeypair -alias mesh-test -keyalg EC -groupname secp256r1 -validity 1 -dname 'CN=Glyphix loopback test' -storetype PKCS12 -keystore "$keystore" -storepass test-only-password -keypass test-only-password >/dev/null 2>&1
-for suite in MeshTlsTest MeshSessionTest MeshControllerTest; do
+for suite in MeshTlsTest MeshSessionTest MeshControllerTest MeshMultiSessionTest; do
   "$java_bin" -cp "$out" "$suite" "$keystore"
 done
 PYTHONDONTWRITEBYTECODE=1 python3 tests/mesh/interop_test.py "$("$java_bin" -cp "$out" SpectrumFrameFixture)"

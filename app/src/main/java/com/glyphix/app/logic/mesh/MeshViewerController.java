@@ -33,7 +33,7 @@ public final class MeshViewerController implements AutoCloseable {
             session.calibrate();if(!setState(ticket,State.CONNECTED))return;
             while(session.isReady()&&!Thread.currentThread().isInterrupted())session.receiveNext();
             setState(ticket,State.DISCONNECTED);
-        }catch(Exception ex){if(!Thread.currentThread().isInterrupted())setState(ticket,State.ERROR);}
+        }catch(Exception ex){if(!Thread.currentThread().isInterrupted())setState(ticket,state==State.CONNECTED?State.DISCONNECTED:State.ERROR);}
         finally{
             if(session!=null)try{session.close();}catch(IOException ignored){}
             synchronized(this){if(ticket==generation&&active==session)active=null;}

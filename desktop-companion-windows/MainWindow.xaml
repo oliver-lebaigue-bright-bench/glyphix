@@ -244,6 +244,7 @@
                                                VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
+                            <Button Content="Live Mesh" Click="Mesh_Click" Margin="0,8,0,0" HorizontalAlignment="Stretch"/>
                         </StackPanel>
                     </Grid>
                 </Border>

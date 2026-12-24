@@ -53,3 +53,38 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Compile the phone app without a release signing key
         run: bash gradlew :app:compileDebugKotlin :app:compileDebugJavaWithJavac --console=plain
+
+  native-companions:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            project: desktop-companion-windows/GlyphixDesktopCompanion.csproj
+          - os: macos-latest
+            project: desktop-companion-macos/GlyphixDesktopCompanion.MacOS.csproj
+          - os: ubuntu-latest
+            project: desktop-companion-linux/GlyphixDesktopCompanion.Linux.csproj
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Match Java wire format and test native TLS multi-viewer
+        shell: bash
+        run: |
+          mkdir -p .artifacts/native-fixture
+          javac -d .artifacts/native-fixture app/src/main/java/com/glyphix/app/logic/mesh/SpectrumFrame.java tests/mesh/SpectrumFrameFixture.java
+          fixture=$(java -cp .artifacts/native-fixture SpectrumFrameFixture)
+          dotnet run --project tests/mesh-native/MeshNativeTests.csproj -c Release -- "$fixture"
+      - name: Compile desktop companion
+        run: dotnet build "${{ matrix.project }}" -c Release --nologo

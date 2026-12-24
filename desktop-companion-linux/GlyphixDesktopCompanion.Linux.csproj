@@ -25,4 +25,7 @@
     <AvaloniaResource Include="Assets\**" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\desktop-companion-shared\*.cs" Link="LiveMesh\%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

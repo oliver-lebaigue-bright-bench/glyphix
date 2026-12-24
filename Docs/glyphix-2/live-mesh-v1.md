@@ -1,6 +1,6 @@
 # Glyphix Live Mesh — envelope protocol v1 (development)
 
-**Status:** authenticated multi-viewer TLS transport, pairing, clock calibration, playback buffer and asynchronous viewer controller are tested over loopback. A terminal preview host/viewer and Android screen-only preview exist. Physical-device, TV/desktop audio capture integration and hardware output remain unverified. Do not send this format over unauthenticated UDP. Existing desktop streaming is a separate legacy feature.
+**Status:** authenticated multi-viewer TLS transport, pairing, clock calibration, playback buffer and asynchronous viewer controller are tested over loopback. A terminal preview host/viewer, Android screen-only preview, and Windows/macOS/Linux desktop host controls exist. Physical-device LAN pairing, native capture at runtime, TV and hardware output remain unverified. Do not send this format over unauthenticated UDP. Existing desktop streaming is a separate legacy feature.
 
 ## Transport boundary
 
@@ -37,3 +37,9 @@ bash tools/mesh-preview.sh host 127.0.0.1 0 15 2
 For each of the two private invitations, in a separate terminal on that machine run `bash tools/mesh-preview.sh viewer` and privately paste the code displayed by the host. For a real phone on the same trusted local network, explicitly choose the computer's private LAN IPv4 for the host, then use Settings → Live Mesh → Open preview → Pair & connect in the development Android build. Do not publish, screenshot or post the pairing code. It expires in five minutes and is single-use. The temporary host certificate is trusted only if its SHA-256 pin matches the invitation. The host issues a fresh private code for each explicit peer (up to eight), serves current peers while pairing, and broadcasts a common presentation deadline. The pairing window is bounded to five minutes, followed by the selected preview duration; nothing records, streams or plays music and no physical lights are activated.
 
 Authenticated stream records consist of a one-byte type, two-byte unsigned big-endian payload length and the exact fixed-size payload: FRAME (1, 40), PING (2, 8), PONG (3, 24), STOP (4, 0), READY (5, 0). PING carries the viewer's monotonic microseconds; PONG echoes it and adds peer receive/send times. Require at least three valid timing samples before READY. An unknown record, invalid length or failed transport closes the connection; the viewer clears its queue and output. Preview drops stale frames and never invokes hardware. Two separately paired loopback viewers pass integration tests; do not claim physical-device synchronization or production security until platform integration and security review are complete.
+
+## Native desktop companion
+
+With a local capture already selected, choose **Desktop Only** then start capture. Open **Live Mesh**, select the private LAN IPv4 address, and create a private invitation. Copy it to the Android development preview. Each new viewer requires a separate private, single-use invitation. The dialog displays paired viewer count, forgets expired/used codes, and closing it stops sharing. Stopping capture or leaving Desktop Only stops the host. This path sends visual envelopes only; it does not turn on the legacy raw-audio sender or any remote hardware.
+
+Run the native TLS loopback tests using the .NET 8 SDK: `dotnet run --project tests/mesh-native/MeshNativeTests.csproj -c Release`. CI additionally compares a canonical JVM-generated frame and builds each native desktop companion. These checks do not capture music or enable physical output.

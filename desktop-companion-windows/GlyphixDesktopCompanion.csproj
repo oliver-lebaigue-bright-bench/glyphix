@@ -27,4 +27,7 @@
     <Resource Include="Fonts\rondana_light.ttf" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\desktop-companion-shared\*.cs" Link="LiveMesh\%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

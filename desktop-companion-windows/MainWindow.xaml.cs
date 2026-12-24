@@ -101,6 +101,8 @@ namespace GlyphixDesktopCompanion
         private bool _suppressUiEvents = true;
 
         private volatile bool _isStreaming;
+        private volatile Glyphix.LiveMesh.NativeMeshHost? _meshHost;
+        private Window? _meshWindow;
         private volatile SyncMode _syncMode = SyncMode.PhoneToPc;
         private volatile bool _openRgbWanted;
         private volatile bool _typingSuppressionEnabled = true;
@@ -795,6 +797,7 @@ namespace GlyphixDesktopCompanion
         private void OnAudioFrameAnalyzed(AudioAnalysisFrame frame)
         {
             if (!_isStreaming) return;
+            if (_syncMode == SyncMode.DesktopOnly) _meshHost?.PublishSpectrum(frame.Spectrum);
 
             HeaderConfig cfg = _activeDefaultHeaderConfig;
             float decay = _audioEngine.DecayRate;
@@ -1458,8 +1461,63 @@ namespace GlyphixDesktopCompanion
             SaveSettings();
         }
 
+        private void StopMesh()
+        {
+            Interlocked.Exchange(ref _meshHost, null)?.Dispose();
+            _meshWindow?.Close();
+        }
+
+        private void Mesh_Click(object? sender, RoutedEventArgs e)
+        {
+            if (_meshWindow != null) { _meshWindow.Activate(); return; }
+            var dialog = new Window { Title = "Glyphix Live Mesh", Width = 460, Height = 355, WindowStartupLocation = WindowStartupLocation.CenterOwner };
+            var panel = new StackPanel { Margin = new Thickness(20) };
+            var info = new TextBlock { Text = "Start Desktop Only capture first. Live Mesh shares eight visual levels, never audio. Pair only devices you trust.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,0,0,12) };
+            var address = new System.Windows.Controls.TextBox { Text = Glyphix.LiveMesh.MeshWire.IsLocal(_networkEngine.LocalIP) ? _networkEngine.LocalIP : "127.0.0.1" };
+            var code = new System.Windows.Controls.TextBox { IsReadOnly = true, Text = "", Margin = new Thickness(0,8,0,8) };
+            var status = new TextBlock { Text = "Not sharing", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0,8,0,8) };
+            var pair = new System.Windows.Controls.Button { Content = "Create private invitation", Margin = new Thickness(0,8,0,0) };
+            var copy = new System.Windows.Controls.Button { Content = "Copy pairing code", IsEnabled = false };
+            var stop = new System.Windows.Controls.Button { Content = "Stop sharing", Margin = new Thickness(0,8,0,0) };
+            panel.Children.Add(info);
+            panel.Children.Add(new TextBlock { Text = "Private LAN IPv4 address" });
+            panel.Children.Add(address); panel.Children.Add(pair); panel.Children.Add(code); panel.Children.Add(copy); panel.Children.Add(status); panel.Children.Add(stop);
+            dialog.Content = panel;
+            _meshWindow = dialog;
+            var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            timer.Tick += (_, _) =>
+            {
+                var host = _meshHost;
+                if (host == null) return;
+                if (!_isStreaming || _syncMode != SyncMode.DesktopOnly) { dialog.Close(); return; }
+                if (!host.PairingPending) { code.Text = ""; copy.IsEnabled = false; }
+                pair.IsEnabled = !host.PairingPending && host.PeerCount < Glyphix.LiveMesh.NativeMeshHost.MaxPeers;
+                status.Text = host.PeerCount + " paired viewer(s)" + (host.PairingPending ? " · waiting for a private pairing" : " · ready");
+            };
+            pair.Click += (_, _) =>
+            {
+                if (!_isStreaming || _syncMode != SyncMode.DesktopOnly) { status.Text = "Choose Desktop Only and start capture first."; return; }
+                try
+                {
+                    if (_meshHost == null) _meshHost = new Glyphix.LiveMesh.NativeMeshHost((address.Text ?? "").Trim());
+                    code.Text = _meshHost.CreateInvitation(); copy.IsEnabled = true; address.IsEnabled = false; pair.IsEnabled = false;
+                    status.Text = "Invitation expires in five minutes. Share it privately.";
+                }
+                catch (Exception) { status.Text = "Unable to start or pair. Check the local IP address and available pairing slots."; }
+            };
+            copy.Click += async (_, _) => { try { System.Windows.Clipboard.SetText(code.Text ?? ""); } catch (Exception) { status.Text = "Clipboard unavailable; select and copy the code manually."; } await Task.CompletedTask; };
+            stop.Click += (_, _) => dialog.Close();
+            dialog.Closed += (_, _) =>
+            {
+                timer.Stop(); _meshWindow = null; code.Text = "";
+                Interlocked.Exchange(ref _meshHost, null)?.Dispose();
+            };
+            timer.Start(); dialog.Owner = this; dialog.Show();
+        }
+
         private void StopStreaming()
         {
+            StopMesh();
             _isStreaming = false;
             _connectedPhoneIp = null;
             _audioEngine.OnPcmChunkReady = null;
@@ -2583,6 +2641,7 @@ namespace GlyphixDesktopCompanion
 
         private void Window_Closing(object? sender, CancelEventArgs e)
         {
+            StopMesh();
             CompositionTarget.Rendering -= OnRendering;
             _discoveryCts?.Cancel();
             SaveSettings();

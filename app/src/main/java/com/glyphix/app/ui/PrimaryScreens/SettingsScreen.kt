@@ -580,6 +580,9 @@ internal fun SettingsScreen(
             }
         }
 
+        // Glyphix 2 beta: visual-only opt-in local pairing preview.
+        AnimatedItem { LiveMeshPreviewCard() }
+
         // Latency Compensation Card (Exact original LatencyCard moved to Settings)
         AnimatedItem {
             LatencySettingsCard(viewModel = viewModel)

@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>Glyphix Desktop Companion</string>
+    <key>CFBundleExecutable</key>
+    <string>GlyphixDesktopCompanion</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.glyphix.desktopcompanion</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>Glyphix Desktop Companion</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>2.0.0</string>
+    <key>CFBundleVersion</key>
+    <string>2.0.0</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>12.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Glyphix Desktop Companion captures audio input to drive Nothing Phone Glyphs and OpenRGB lighting.</string>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>Glyphix Desktop Companion captures Mac system audio directly via CoreAudio to drive Nothing Phone Glyphs and OpenRGB lighting.</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Glyphix Desktop Companion discovers and streams low-latency UDP audio to your Nothing Phone on the local Wi-Fi network.</string>
+</dict>
+</plist>

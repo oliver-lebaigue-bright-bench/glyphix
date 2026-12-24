@@ -1,0 +1,75 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="GlyphixDesktopCompanion.ColorPickerDialog"
+        Title="Pick Spectrum Color"
+        Width="390" Height="420"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        SystemDecorations="None"
+        Background="{DynamicResource BgBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}">
+
+    <Border Background="{DynamicResource SurfaceLowBrush}"
+            BorderBrush="{DynamicResource OutlineSubtleBrush}"
+            BorderThickness="1"
+            CornerRadius="26"
+            Padding="22,20">
+        <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+            <!-- Header -->
+            <DockPanel Grid.Row="0" Margin="0,0,0,14">
+                <Border x:Name="PreviewChip"
+                        DockPanel.Dock="Right"
+                        Width="84" Height="32"
+                        CornerRadius="12"
+                        Background="#D5FC2D">
+                    <TextBlock x:Name="PreviewHexText"
+                               Text="#D5FC2D"
+                               FontFamily="{StaticResource NTypeFont}"
+                               FontWeight="Bold"
+                               FontSize="12"
+                               Foreground="#000000"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center"/>
+                </Border>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Spectrum Color" Classes="m3-card-title"/>
+                    <TextBlock Text="Pick a preset or fine-tune RGB" Classes="m3-setting-sub"/>
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Preset Swatches -->
+            <UniformGrid x:Name="SwatchGrid" Grid.Row="1" Columns="6" Margin="0,0,0,16"/>
+
+            <!-- RGB Sliders -->
+            <StackPanel Grid.Row="2" Spacing="8">
+                <Grid ColumnDefinitions="24,*,38">
+                    <TextBlock Text="R" FontWeight="Bold" Foreground="#FF6B6B" VerticalAlignment="Center"/>
+                    <Slider x:Name="RedSlider" Grid.Column="1" Minimum="0" Maximum="255" Classes="m3-slider" Margin="6,0" ValueChanged="RgbSlider_ValueChanged"/>
+                    <TextBlock x:Name="RedVal" Grid.Column="2" Text="213" FontFamily="{StaticResource NTypeFont}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </Grid>
+                <Grid ColumnDefinitions="24,*,38">
+                    <TextBlock Text="G" FontWeight="Bold" Foreground="#A0FFA3" VerticalAlignment="Center"/>
+                    <Slider x:Name="GreenSlider" Grid.Column="1" Minimum="0" Maximum="255" Classes="m3-slider" Margin="6,0" ValueChanged="RgbSlider_ValueChanged"/>
+                    <TextBlock x:Name="GreenVal" Grid.Column="2" Text="252" FontFamily="{StaticResource NTypeFont}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </Grid>
+                <Grid ColumnDefinitions="24,*,38">
+                    <TextBlock Text="B" FontWeight="Bold" Foreground="#38BDF8" VerticalAlignment="Center"/>
+                    <Slider x:Name="BlueSlider" Grid.Column="1" Minimum="0" Maximum="255" Classes="m3-slider" Margin="6,0" ValueChanged="RgbSlider_ValueChanged"/>
+                    <TextBlock x:Name="BlueVal" Grid.Column="2" Text="45" FontFamily="{StaticResource NTypeFont}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </Grid>
+            </StackPanel>
+
+            <!-- Hex Input -->
+            <Grid Grid.Row="3" ColumnDefinitions="Auto,*" VerticalAlignment="Center" Margin="0,12,0,12">
+                <TextBlock Text="HEX" Classes="m3-caption" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                <TextBox x:Name="HexInput" Grid.Column="1" Classes="m3-input" Height="38" Text="#D5FC2D" TextChanged="HexInput_TextChanged"/>
+            </Grid>
+
+            <!-- Actions -->
+            <Grid Grid.Row="4" ColumnDefinitions="*,10,*">
+                <Button Grid.Column="0" Content="Cancel" Classes="m3-tonal m3-secondary" Height="40" HorizontalAlignment="Stretch" Click="Cancel_Click"/>
+                <Button Grid.Column="2" Content="Apply Color" Classes="m3-tonal m3-filled" Height="40" HorizontalAlignment="Stretch" Click="Apply_Click"/>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

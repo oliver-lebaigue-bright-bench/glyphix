@@ -11,6 +11,7 @@ import {
 import TopDock from "@/components/TopDock";
 import SiteFooter from "@/components/SiteFooter";
 import { formatReleaseDate, useReleases, type Release } from "@/hooks/useReleases";
+import { releaseChannel } from "@/lib/releaseAssets";
 import {
   DEV_ACTIONS_URL,
   DEV_BRANCH,
@@ -19,44 +20,42 @@ import {
   FALLBACK_OUTPUTS,
   GLYPH_DEVICES,
   LICENSE_URL,
+  MUSIC_NOTICES_URL,
   MIN_ANDROID_VERSION,
   RELEASES_URL,
   REPOSITORY_URL,
 } from "@/lib/site";
 
-/** How many releases the stable panel lists. Short of this, it pads with skeletons. */
+/** Limit each release channel independently. */
 const RECENT_RELEASES = 3;
 
 function ReleaseRow({ release }: { release: Release }) {
-  const primary = release.assets[0];
   return (
     <li className="release-row">
       <div className="release-row-head">
         <a href={release.htmlUrl}>
           {release.title}
-          {release.isPrerelease ? <em> (pre-release)</em> : null}
+          {release.isPrerelease ? <em> (preview / other)</em> : null}
         </a>
-        <time dateTime={release.publishedAt}>{formatReleaseDate(release.publishedAt)}</time>
+        <time dateTime={release.publishedAt} title={release.version}>{formatReleaseDate(release.publishedAt)}</time>
       </div>
-      {primary ? (
-        <a className="release-row-download" href={primary.downloadUrl}>
+      {release.assets.length ? release.assets.map((primary) => (
+        <a key={primary.id} className="release-row-download" href={primary.downloadUrl}>
           <DownloadIcon size={14} aria-hidden="true" />
           <span>{primary.name}</span>
           <small>
             {primary.architecture} &middot; {primary.size}
           </small>
         </a>
-      ) : (
-        <p className="release-row-empty">No APK attached to this release.</p>
+      )) : (
+        <p className="release-row-empty">No standalone phone APK attached to this release.</p>
       )}
     </li>
   );
 }
 
 /**
- * Keeps the panel at a stable height before, and after, GitHub has releases to show.
- * Only shimmers while a request is genuinely in flight - an animated placeholder
- * sitting above an error message reads as "still loading" when it is not.
+ * Only render skeleton rows while a live request is genuinely in flight.
  */
 function SkeletonRow({ animated }: { animated: boolean }) {
   return (
@@ -72,24 +71,26 @@ function SkeletonRow({ animated }: { animated: boolean }) {
 
 function StableChannel() {
   const state = useReleases();
-  const releases = state.status === "ready" ? [state.latest, ...state.archive].slice(0, RECENT_RELEASES) : [];
-  const skeletons = Math.max(0, RECENT_RELEASES - releases.length);
+  const releases = state.status === "ready" ? [state.latest, ...state.archive] : [];
+  const channels = releaseChannel(releases);
+  const stable = channels.stable.slice(0, RECENT_RELEASES);
+  const preview = channels.preview.slice(0, RECENT_RELEASES);
   const loading = state.status === "loading";
 
   return (
     <div className="channel-panel is-stable">
       <span className="channel-tag">Stable</span>
-      <h2>{releases[0] ? releases[0].title : "Latest releases"}</h2>
+      <h2>{stable[0] ? stable[0].title : "Stable releases"}</h2>
       <p className="channel-lede">
-        Signed and tagged builds, recommended for daily use. Version, size and architecture come straight from the
-        GitHub release feed.
+        Published, stable-tagged releases only. Version and size come from GitHub; architecture is inferred from filenames.
+        The website does not verify APK contents or signing certificates.
       </p>
 
       <ul className="release-rows">
-        {releases.map((release) => (
+        {stable.map((release) => (
           <ReleaseRow key={release.id} release={release} />
         ))}
-        {Array.from({ length: skeletons }, (_, index) => (
+        {Array.from({ length: loading ? RECENT_RELEASES : 0 }, (_, index) => (
           <SkeletonRow key={`skeleton-${index}`} animated={loading} />
         ))}
       </ul>
@@ -99,10 +100,27 @@ function StableChannel() {
           <AlertCircle size={15} aria-hidden="true" />
           <span>
             {state.status === "empty"
-              ? "No release has been published yet. These slots fill in on their own once one goes up."
+              ? "No release has been published yet."
               : `Could not read the release feed. ${state.message}`}
           </span>
         </p>
+      ) : null}
+
+      {state.status === "ready" && stable.length === 0 ? (
+        <p className="release-status-inline" role="status">
+          <AlertCircle size={15} aria-hidden="true" />
+          <span>No stable-tagged release is available yet.</span>
+        </p>
+      ) : null}
+
+      {preview.length > 0 ? (
+        <>
+          <h3>Preview and other releases</h3>
+          <p className="channel-lede">Release candidates, pre-releases, and nonstandard tags. These are not stable builds. Check the release notes before installing.</p>
+          <ul className="release-rows">
+            {preview.map((release) => <ReleaseRow key={release.id} release={release} />)}
+          </ul>
+        </>
       ) : null}
 
       <a className="channel-foot-link" href={RELEASES_URL}>
@@ -222,8 +240,10 @@ export default function Download() {
           <div className="source-strip-copy">
             <h2 id="source-title">Build it yourself</h2>
             <p>
-              The full Android source is public. Clone it, read it, or compile your own APK. Redistribution terms are in
-              the <a className="inline-link" href={LICENSE_URL}>LICENCE</a> file.
+              The repository includes Glyphix source, its <a className="inline-link" href={LICENSE_URL}>MIT licence</a>,
+              build scripts and native music integration patches. The unified build includes GPL-3.0 components;
+              see the <a className="inline-link" href={MUSIC_NOTICES_URL}>music integration notices</a> and the licence
+              terms for the exact release. The repository MIT notice alone does not describe the combined APK.
             </p>
           </div>
           <a className="source-link" href={REPOSITORY_URL}>

@@ -38,7 +38,7 @@ class VisualizerWidget : AppWidgetProvider() {
         // Current states
         val currentSource = prefs.getString("capture_source", AudioCaptureService.CaptureSource.INTERNAL.name)
         val hapticEnabled = prefs.getBoolean("haptic_motor_enabled", false)
-        val flashlightEnabled = prefs.getBoolean("flashlight_enabled", false)
+        val flashlightEnabled = com.glyphix.app.logic.safety.TorchSessionConsent.isAllowed()
         val maxBrightness = prefs.getInt("max_brightness", 4500)
         val glyphsEnabled = maxBrightness > 0
 
@@ -64,7 +64,16 @@ class VisualizerWidget : AppWidgetProvider() {
 
         views.setOnClickPendingIntent(R.id.btn_viz_haptics, createActionPendingIntent(context, AudioCaptureService.ACTION_TOGGLE_HAPTICS, 10))
         views.setOnClickPendingIntent(R.id.btn_viz_glyphs, createActionPendingIntent(context, AudioCaptureService.ACTION_TOGGLE_GLYPHS, 11))
-        views.setOnClickPendingIntent(R.id.btn_viz_torch, createActionPendingIntent(context, AudioCaptureService.ACTION_TOGGLE_TORCH, 12))
+        // A widget can stop a granted torch. Starting requires the in-app warning.
+        val torchIntent = if (flashlightEnabled) {
+            createActionPendingIntent(context, AudioCaptureService.ACTION_TOGGLE_TORCH, 12)
+        } else {
+            PendingIntent.getActivity(
+                context, 112, Intent(context, com.glyphix.app.ui.MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
+        views.setOnClickPendingIntent(R.id.btn_viz_torch, torchIntent)
 
         // Start/Stop button
         val startStopIntent = if (isRunning) {

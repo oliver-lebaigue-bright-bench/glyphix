@@ -6,6 +6,7 @@ import {
   DISCUSSIONS_URL,
   ISSUES_URL,
   LICENSE_URL,
+  MUSIC_NOTICES_URL,
   RELEASES_URL,
   REPOSITORY_URL,
   STATUS_URL,
@@ -29,7 +30,8 @@ const COLUMNS = [
       { label: "GitHub", href: REPOSITORY_URL },
       { label: "Issues", href: ISSUES_URL },
       { label: "Report a bug", href: BUG_REPORT_URL },
-      { label: "Licence", href: LICENSE_URL },
+      { label: "Repository licence", href: LICENSE_URL },
+      { label: "Native music licences", href: MUSIC_NOTICES_URL },
     ],
   },
   {

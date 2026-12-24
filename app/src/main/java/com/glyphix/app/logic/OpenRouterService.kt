@@ -39,19 +39,8 @@ class OpenRouterService(private val context: Context) {
             "nex-agi/nex-n2.5-mini:free"
         )
 
-        // Encrypted/Obfuscated built-in OpenRouter key
-        private val OBFUSCATED_KEY = byteArrayOf(
-            72, 55, 50, 17, 88, 96, 31, 35, 101, 21, 22, 53, 89, 1, 126, 110,
-            13, 100, 38, 27, 28, 40, 12, 36, 41, 65, 24, 48, 87, 85, 121, 108,
-            13, 107, 43, 70, 25, 47, 94, 42, 125, 68, 17, 101, 13, 82, 45, 108,
-            8, 100, 43, 31, 19, 41, 81, 43, 120, 74, 23, 108, 15, 9, 120, 59,
-            94, 56, 41, 73, 30, 117, 93, 115, 42
-        )
+        // No shared API credential belongs in an installed client.
 
-        private val KEY_MASK = byteArrayOf(
-            0x3B, 0x5C, 0x1F, 0x7E, 0x2A, 0x4D, 0x69, 0x12,
-            0x48, 0x73, 0x20, 0x54, 0x6E, 0x31, 0x4B, 0x5A
-        )
     }
 
     private val client = OkHttpClient.Builder()
@@ -62,21 +51,8 @@ class OpenRouterService(private val context: Context) {
 
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun getApiKey(): String {
-        val userKey = prefs.getString(KEY_USER_API_KEY, "") ?: ""
-        if (userKey.isNotBlank()) return userKey
+    fun getApiKey(): String = prefs.getString(KEY_USER_API_KEY, "")?.trim().orEmpty()
 
-        return try {
-            val bytes = ByteArray(OBFUSCATED_KEY.size)
-            for (i in OBFUSCATED_KEY.indices) {
-                bytes[i] = (OBFUSCATED_KEY[i].toInt() xor KEY_MASK[i % KEY_MASK.size].toInt()).toByte()
-            }
-            String(bytes, Charsets.UTF_8)
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to decrypt built-in key", e)
-            ""
-        }
-    }
 
     private fun extractJsonObject(rawContent: String): JSONObject? {
         if (rawContent.isBlank()) return null

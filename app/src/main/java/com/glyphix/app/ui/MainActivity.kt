@@ -211,14 +211,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchGoogleSignIn() {
-        // Unified Google Sign-In: works reliably across Glyphix, JusPlayer, and SimpMusic
-        // without failing with Play Services SHA-1 Status 10 errors on local/beta builds.
-        val musicFeature = com.glyphix.app.music.MusicIntegration.feature
-        if (musicFeature != null) {
-            musicFeature.openYouTubeMusicLogin()
-            return
-        }
-
+        // A Glyphix account always requires a provider credential accepted by Firebase.
+        // Music-service sessions have their own explicit entry point in Settings/Music.
         val webClientId = try {
             getString(R.string.default_web_client_id)
         } catch (_: Exception) {

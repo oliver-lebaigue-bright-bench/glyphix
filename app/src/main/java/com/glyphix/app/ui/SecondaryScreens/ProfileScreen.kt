@@ -349,9 +349,9 @@ fun ProfileScreen(
                         }
                     }
                 } else {
-                    val unifiedGoogle by viewModel.unifiedGoogleAccount.collectAsStateWithLifecycle()
-                    val googleEmail = unifiedGoogle.email ?: remember(currentUserId) {
-                        com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.email
+                    val googleEmail = remember(currentUserId) {
+                        com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                            ?.takeUnless { it.isAnonymous }?.email
                     }
                     MockupCard {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -368,7 +368,7 @@ fun ProfileScreen(
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Google Account Linked",
+                                        text = "Glyphix Account Connected",
                                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                                         color = mockupTextColor()
                                     )

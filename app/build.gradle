@@ -8,6 +8,15 @@ plugins {
     id 'com.google.devtools.ksp'
 }
 
+// Never use a debug key for a production APK. Credentials are supplied by the release owner.
+def releaseKeyPath = providers.environmentVariable('GLYPHIX_RELEASE_KEYSTORE').orNull
+def releaseStorePassword = providers.environmentVariable('GLYPHIX_RELEASE_STORE_PASSWORD').orNull
+def releaseKeyAlias = providers.environmentVariable('GLYPHIX_RELEASE_KEY_ALIAS').orNull
+def releaseKeyPassword = providers.environmentVariable('GLYPHIX_RELEASE_KEY_PASSWORD').orNull
+def releaseKeyAvailable = [releaseKeyPath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword].every { it != null && !it.isBlank() }
+
+def stableRequested = providers.gradleProperty('glyphixStableRelease').orNull == 'true'
+
 android {
     namespace 'com.glyphix.app'
     compileSdk 37
@@ -17,13 +26,14 @@ android {
         applicationId "com.glyphix.app"
         minSdk 26
         targetSdk 34
-        versionCode 10
-        versionName '1.0.0-rc.1'
+        versionCode 11
+        versionName stableRequested ? '1.0.0' : '1.0.0-rc.2'
     }
 
     sourceSets {
         main {
-            java.srcDir 'src/standalone/java'
+            // AGP built-in Kotlin requires additional Kotlin roots in the Kotlin source set.
+            kotlin.directories.add('src/standalone/java')
         }
     }
 
@@ -35,16 +45,18 @@ android {
             keyPassword 'android'
         }
         release {
-            storeFile rootProject.file('keystore/debug.keystore')
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
+            if (releaseKeyAvailable) {
+                storeFile rootProject.file(releaseKeyPath)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
         }
     }
 
     buildTypes {
         release {
-            signingConfig signingConfigs.release
+            if (releaseKeyAvailable) signingConfig signingConfigs.release
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -71,6 +83,18 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+}
+
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst {
+        if (!stableRequested) { throw new GradleException('Use -PglyphixStableRelease=true only for the approved stable build.') }
+        if (!releaseKeyAvailable || !rootProject.file(releaseKeyPath).isFile()) {
+            throw new GradleException('Release signing requires the authorised Glyphix release keystore and credentials; use assembleDebug for development.')
+        }
+        if (rootProject.file(releaseKeyPath).canonicalFile == rootProject.file('keystore/debug.keystore').canonicalFile || releaseKeyAlias.equalsIgnoreCase('androiddebugkey')) {
+            throw new GradleException('A debug key cannot sign the release variant.')
+        }
+    }
 }
 
 kotlin {

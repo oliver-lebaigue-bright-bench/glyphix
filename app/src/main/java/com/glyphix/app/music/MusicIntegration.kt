@@ -30,6 +30,7 @@ data class MusicEngineIssue(
     val timestampMs: Long = System.currentTimeMillis(),
 )
 
+/** Saved music-service session state only. It never authenticates the Glyphix/Firebase profile. */
 data class UnifiedGoogleAccount(
     val isSignedIn: Boolean = false,
     val displayName: String? = null,

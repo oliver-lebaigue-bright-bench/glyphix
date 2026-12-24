@@ -11,6 +11,7 @@ import com.glyphix.app.logic.ContinuousHapticEngine;
 import com.glyphix.app.logic.BeatDetectionHapticEngine;
 import com.glyphix.app.logic.GlobalStatsRepository;
 import com.glyphix.app.logic.FlashlightEngine;
+import com.glyphix.app.logic.safety.TorchSessionConsent;
 import com.glyphix.app.logic.BeatDetector;
 import com.glyphix.app.logic.AutoPresetEngine;
 import com.glyphix.app.ui.MainActivity;
@@ -657,7 +658,8 @@ public class AudioCaptureService extends Service {
         mGlyphRenderer.setMaxBrightness(mMaxBrightness);
         mGlyphRenderer.setSpectrumGain(appPrefs.getFloat("spectrum_gain", 4.0f));
         mHapticEnabled = hasHapticMotor(this) && appPrefs.getBoolean("haptic_motor_enabled", false);
-        mFlashlightEnabled = hasFlashlight(this) && appPrefs.getBoolean("flashlight_enabled", false);
+        mFlashlightEnabled = hasFlashlight(this) && TorchSessionConsent.isAllowed();
+        if (!mFlashlightEnabled) TorchSessionConsent.revoke();
         mPcStreamEnabled = false;
         setPcStreamTargetIp(appPrefs.getString("pc_stream_target_ip", ""));
         refreshLatencyForCurrentAudioRoute();
@@ -723,8 +725,8 @@ public class AudioCaptureService extends Service {
                 HapticsTileService.requestRefresh(this);
             }
             else if (ACTION_TOGGLE_TORCH.equals(action)) {
-                setFlashlightEnabled(!mFlashlightEnabled);
-                getSharedPreferences(APP_PREFS_NAME, MODE_PRIVATE).edit().putBoolean("flashlight_enabled", mFlashlightEnabled).apply();
+                // Legacy notification/widget action may stop, but cannot bypass consent.
+                setFlashlightEnabled(false);
             }
             else if (ACTION_TOGGLE_GLYPHS.equals(action)) {
                 if (mMaxBrightness > 0) setMaxBrightness(0);
@@ -1095,9 +1097,13 @@ public class AudioCaptureService extends Service {
     }
 
     public void setFlashlightEnabled(boolean enabled) {
-        mFlashlightEnabled = hasFlashlight(this) && enabled;
-        if (!mFlashlightEnabled && mFlashlightEngine != null) mFlashlightEngine.stopFlashlight();
+        mFlashlightEnabled = enabled && hasFlashlight(this) && TorchSessionConsent.isAllowed();
+        if (!mFlashlightEnabled) {
+            TorchSessionConsent.revoke();
+            if (mFlashlightEngine != null) mFlashlightEngine.stopFlashlight();
+        }
         requestWidgetRefresh();
+        refreshNotification();
     }
 
     public void setFlashlightFreqRange(float minHz, float maxHz) {
@@ -1296,8 +1302,22 @@ public class AudioCaptureService extends Service {
         refreshNotification();
     }
 
-    public void stopCapture() { synchronized (mCaptureLock) { stopCaptureLocked(); } }
+    public void stopCapture() {
+        synchronized (mCaptureLock) {
+            TorchSessionConsent.revoke();
+            mFlashlightEnabled = false;
+            stopCaptureLocked();
+        }
+        requestWidgetRefresh();
+    }
     private void stopCaptureLocked() {
+        // A running session never carries its torch grant into a different capture or restart.
+        // An explicit grant made while idle can still arm the initial capture.
+        if (mCapturing) {
+            TorchSessionConsent.revoke();
+            mFlashlightEnabled = false;
+        }
+        if (mFlashlightEngine != null) mFlashlightEngine.stopFlashlight();
         mIntegratedMusicReady = false;
         mMusicGeneration.incrementAndGet();
         mMusicFrame.set(null);
@@ -1491,8 +1511,12 @@ public class AudioCaptureService extends Service {
                         mBeatDetectionEngine.performHapticFeedback(mLatestMagnitudes, mHapticRange);
                     }
                 }
-                if (mFlashlightEnabled && mFlashlightEngine != null) {
-                    mFlashlightEngine.performFlashlightFeedback(latestDueFrame.flashlightPeak, latestDueFrame.config, mLatestMagnitudes, mFlashlightRange != null ? mFlashlightRange.logBinLo : 0, mFlashlightRange != null ? mFlashlightRange.logBinHi : 0);
+                if (mCapturing && mFlashlightEnabled && mFlashlightEngine != null) {
+                    if (TorchSessionConsent.isAllowed()) {
+                        mFlashlightEngine.performFlashlightFeedback(latestDueFrame.flashlightPeak, latestDueFrame.config, mLatestMagnitudes, mFlashlightRange != null ? mFlashlightRange.logBinLo : 0, mFlashlightRange != null ? mFlashlightRange.logBinHi : 0);
+                    }
+                    // A rejected hardware request revokes consent inside the engine.
+                    if (!TorchSessionConsent.isAllowed()) setFlashlightEnabled(false);
                 }
                 processFrame(latestDueFrame.uniqueMagnitudes, latestDueFrame.hapticPeak, latestDueFrame.config, latestDueFrame.configVersion);
             } catch (Exception e) { Log.e(TAG, "Error dispatching frame", e); }
@@ -2164,7 +2188,11 @@ public class AudioCaptureService extends Service {
         if ("controls".equals(buttonSet)) {
             builder.addAction(0, mMaxBrightness > 0 ? "GLYPHS" : "glyphs", PendingIntent.getService(this, 10, new Intent(this, AudioCaptureService.class).setAction(ACTION_TOGGLE_GLYPHS), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
             builder.addAction(0, mHapticEnabled ? "HAPTICS" : "haptics", PendingIntent.getService(this, 11, new Intent(this, AudioCaptureService.class).setAction(ACTION_TOGGLE_HAPTICS), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
-            builder.addAction(0, mFlashlightEnabled ? "FLASH" : "flash", PendingIntent.getService(this, 12, new Intent(this, AudioCaptureService.class).setAction(ACTION_TOGGLE_TORCH), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+            if (mFlashlightEnabled) {
+                builder.addAction(0, "Stop torch", PendingIntent.getService(this, 12, new Intent(this, AudioCaptureService.class).setAction(ACTION_TOGGLE_TORCH), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+            } else {
+                builder.addAction(0, "Torch settings", contentIntent);
+            }
         } else {
             builder.addAction(android.R.drawable.ic_media_previous, "Prev", PendingIntent.getService(this, 2, new Intent(this, AudioCaptureService.class).setAction(ACTION_PREV_PRESET), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
             builder.addAction(android.R.drawable.ic_media_pause, "Stop", PendingIntent.getService(this, 1, createStopIntent(this), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));

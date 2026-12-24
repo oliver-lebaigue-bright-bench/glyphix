@@ -9,6 +9,8 @@ export const RELEASES_URL = `${REPOSITORY_URL}/releases`;
 export const ISSUES_URL = `${REPOSITORY_URL}/issues`;
 export const DISCUSSIONS_URL = `${REPOSITORY_URL}/discussions`;
 export const LICENSE_URL = `${REPOSITORY_URL}/blob/main/LICENSE`;
+// Pin the verified native-integration notice tree; main may not contain it yet.
+export const MUSIC_NOTICES_URL = `${REPOSITORY_URL}/tree/b5788763b01325bbfff8c7e883abfcf7936455bc/simpmusic-integration/licenses`;
 export const DISCORD_URL = "https://discord.gg/4xKsbR58bH";
 export const STATUS_URL = "https://status.glyphix.site/";
 

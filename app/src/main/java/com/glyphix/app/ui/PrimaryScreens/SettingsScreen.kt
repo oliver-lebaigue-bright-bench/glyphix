@@ -69,7 +69,6 @@ internal fun SettingsScreen(
     val haptics = LocalHapticFeedback.current
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
     val isAnonymous by viewModel.isAnonymous.collectAsStateWithLifecycle()
-    val unifiedGoogle by viewModel.unifiedGoogleAccount.collectAsStateWithLifecycle()
     val firebaseUser = remember(userProfile, isAnonymous) {
         com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
     }
@@ -94,11 +93,11 @@ internal fun SettingsScreen(
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 0. Unified Google Account Card (Glyphix + JusPlayer + SimpMusic)
+        // 0. Glyphix account (Firebase identity only)
         AnimatedItem {
             MockupCard {
                 Text(
-                    text = "Google Account",
+                    text = "Glyphix Account",
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.Bold,
                         fontSize = 18.sp
@@ -118,7 +117,7 @@ internal fun SettingsScreen(
                         modifier = Modifier.size(44.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            val photo = unifiedGoogle.avatarUrl ?: userProfile?.profilePictureUrl ?: firebaseUser?.photoUrl?.toString()
+                            val photo = if (isAnonymous) null else userProfile?.profilePictureUrl ?: firebaseUser?.photoUrl?.toString()
                             if (!photo.isNullOrBlank()) {
                                 coil3.compose.AsyncImage(
                                     model = photo,
@@ -138,10 +137,10 @@ internal fun SettingsScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = unifiedGoogle.displayName?.takeIf { it.isNotBlank() }
-                                ?: userProfile?.displayName?.takeIf { it.isNotBlank() }
-                                ?: firebaseUser?.displayName?.takeIf { it.isNotBlank() }
-                                ?: if (isAnonymous) "Guest Profile" else "Glyphix User",
+                            text = if (isAnonymous) "Guest Profile" else
+                                userProfile?.displayName?.takeIf { it.isNotBlank() }
+                                    ?: firebaseUser?.displayName?.takeIf { it.isNotBlank() }
+                                    ?: "Glyphix User",
                             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                             color = mockupTextColor(),
                             maxLines = 1,
@@ -149,10 +148,9 @@ internal fun SettingsScreen(
                         )
                         Text(
                             text = if (isAnonymous) {
-                                "One sign-in for Glyphix, JusPlayer & SimpMusic"
+                                "Sign in to sync your Glyphix profile and stats"
                             } else {
-                                val email = unifiedGoogle.email ?: firebaseUser?.email
-                                if (!email.isNullOrBlank()) "$email · Synced across Music" else "Synced across Glyphix, JusPlayer & SimpMusic"
+                                firebaseUser?.email?.takeIf { it.isNotBlank() } ?: "Glyphix account connected"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = mockupSubtextColor(),
@@ -217,6 +215,19 @@ internal fun SettingsScreen(
             AnimatedItem {
                 val activeEngine by musicFeature.activeEngine.collectAsStateWithLifecycle()
                 val autoFailover by musicFeature.autoFailoverEnabled.collectAsStateWithLifecycle()
+                val musicSession by musicFeature.googleAccount.collectAsStateWithLifecycle()
+                var confirmMusicDisconnect by remember { mutableStateOf(false) }
+                if (confirmMusicDisconnect) {
+                    AlertDialog(
+                        onDismissRequest = { confirmMusicDisconnect = false },
+                        title = { Text("Disconnect music sessions?") },
+                        text = { Text("This clears the active local JusPlayer and SimpMusic sessions. Your Glyphix account stays signed in and your provider account is not deleted.") },
+                        confirmButton = {
+                            TextButton(onClick = { confirmMusicDisconnect = false; musicFeature.signOutGoogle() }) { Text("Disconnect") }
+                        },
+                        dismissButton = { TextButton(onClick = { confirmMusicDisconnect = false }) { Text("Cancel") } },
+                    )
+                }
 
                 MockupCard {
                     Text(
@@ -233,7 +244,32 @@ internal fun SettingsScreen(
                         color = mockupSubtextColor()
                     )
                     Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = when {
+                            musicSession.isMusicSynced -> "Music session saved in both engines"
+                            musicSession.isSignedIn -> "Saved local music session (check second engine)"
+                            else -> "No saved music session"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = mockupTextColor()
+                    )
+                    Text(
+                        text = "Optional service session for the music engines only. Does not sign in to Glyphix.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = mockupSubtextColor()
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = { musicFeature.openYouTubeMusicLogin() }
+                        ) { Text(if (musicSession.isSignedIn) "Reconnect" else "Connect music") }
+                        if (musicSession.isSignedIn) OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            onClick = { confirmMusicDisconnect = true }
+                        ) { Text("Disconnect") }
+                    }
 
+                    Spacer(Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)

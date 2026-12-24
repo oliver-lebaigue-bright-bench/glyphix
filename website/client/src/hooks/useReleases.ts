@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { REPO_NAME, REPO_OWNER } from "@/lib/site";
+import { isPreviewRelease, phoneApks, readArchitecture } from "@/lib/releaseAssets";
 
 // The Download page reports real build metadata or it reports nothing.
 // Everything below is read live from the public GitHub Releases API — there are
@@ -37,21 +38,6 @@ export type ReleasesState =
   /** Network failure, rate limit, or the repository is gone. */
   | { status: "error"; message: string };
 
-const ABI_PATTERNS: Array<[RegExp, string]> = [
-  [/arm64[-_]?v8a|aarch64/i, "arm64-v8a"],
-  [/armeabi[-_]?v7a|armv7/i, "armeabi-v7a"],
-  [/x86[-_]?64/i, "x86_64"],
-  [/x86/i, "x86"],
-  [/universal|all[-_]?abi/i, "Universal"],
-];
-
-function readArchitecture(assetName: string): string {
-  for (const [pattern, label] of ABI_PATTERNS) {
-    if (pattern.test(assetName)) return label;
-  }
-  return "Universal";
-}
-
 function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "Unknown size";
   const units = ["B", "KB", "MB", "GB"];
@@ -62,11 +48,6 @@ function formatBytes(bytes: number): string {
     unit += 1;
   }
   return `${value.toFixed(value >= 100 || unit === 0 ? 0 : 1)} ${units[unit]}`;
-}
-
-/** Installable Android artifacts only — ignore source tarballs and checksums. */
-function isInstallable(assetName: string): boolean {
-  return /\.(apk|aab)$/i.test(assetName);
 }
 
 type GithubAsset = { id: number; name: string; size: number; browser_download_url: string };
@@ -82,13 +63,13 @@ type GithubRelease = {
 };
 
 function toRelease(raw: GithubRelease): Release {
-  const installable = raw.assets.filter((asset) => isInstallable(asset.name));
+  const installable = phoneApks(raw.assets);
   return {
     id: raw.id,
     version: raw.tag_name,
     title: raw.name?.trim() || raw.tag_name,
     publishedAt: raw.published_at ?? "",
-    isPrerelease: raw.prerelease,
+    isPrerelease: isPreviewRelease(raw),
     htmlUrl: raw.html_url,
     assets: installable.map((asset) => ({
       id: asset.id,
@@ -119,7 +100,8 @@ export function useReleases(): ReleasesState {
           );
         }
         const payload: GithubRelease[] = await response.json();
-        const published = payload.filter((entry) => !entry.draft).map(toRelease);
+        const published = payload.filter((entry) => !entry.draft).map(toRelease)
+          .sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0));
 
         if (published.length === 0) {
           setState({ status: "empty" });

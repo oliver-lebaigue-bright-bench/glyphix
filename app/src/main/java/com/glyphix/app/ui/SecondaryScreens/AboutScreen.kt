@@ -137,7 +137,7 @@ internal fun AboutScreen(
             ) {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = Color.Black,
+                    color = Color(0xFFD5FC2D),
                     border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
                     modifier = Modifier
                         .size(48.dp)

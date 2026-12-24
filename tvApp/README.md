@@ -33,7 +33,7 @@ CI produces an unsigned release input, not a distributable APK. An authorized pu
 existing TV signing identity privately (never commit credentials or select a debug signer):
 `TV_RELEASE_KEYSTORE`, `TV_RELEASE_ALIAS`, `TV_RELEASE_STORE_PASSWORD`,
 `TV_RELEASE_KEY_PASSWORD`, and the separately confirmed `TV_RELEASE_CERT_SHA256`.
-Run `bash scripts/build-tv-release.sh`; it verifies alignment, signature/pinned digest, package,
+Run `bash scripts/build-tv-release.sh` in Terminal; it prompts privately for missing values. It verifies alignment, signature/pinned digest, package,
 version and launcher before writing `tvApp/build/outputs/apk/release/glyphix-tv-v1.0.0.apk`.
 Version code 2 supersedes the TV beta code 1, but a debug-signed beta cannot be updated in place
 by a release-signed APK with a different certificate. Remove that beta only after conserving any

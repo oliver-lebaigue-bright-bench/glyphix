@@ -35,3 +35,21 @@ jobs:
           npm ci --no-audit --no-fund
           npm run check
           npm run build
+  android-compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '16111833'
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Compile the phone app without a release signing key
+        run: bash gradlew :app:compileDebugKotlin :app:compileDebugJavaWithJavac --console=plain

@@ -1,0 +1,46 @@
+name: Christmas Release
+on:
+  schedule:
+    - cron: '0 12 25 12 *' # 12:00 UTC on December 25
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.0
+          name: Glyphix v1.0.0
+          body_path: release_notes.md
+          files: exectuables/*
+          draft: false
+          prerelease: false
+          
+      - name: Notify Discord
+        run: |
+          # Read release notes and escape for JSON
+          NOTES=$(cat release_notes.md | jq -Rs .)
+          
+          # Create JSON payload with the release notes and link
+          jq -n --arg url "https://github.com/${{ github.repository }}/releases/tag/v1.0.0" \
+                --arg notes "$(< release_notes.md)" \
+          '{
+            content: "🎄 **Glyphix v1.0.0 has been released!** 🎄\n\nCheck it out here: \($url)",
+            embeds: [{
+              title: "Glyphix v1.0.0 Release Notes",
+              description: $notes,
+              color: 3066993
+            }]
+          }' > payload.json
+          
+          # Send to Discord
+          curl -H "Content-Type: application/json" \
+               -d @payload.json \
+               https://discord.com/api/webhooks/1545937201160781834/cqNkMpp2xMmLMCRnPosWQRWgj55CN0MdVAjL2hVWBT_pt_5dF-2id7ZLYkoJQaArLy4U

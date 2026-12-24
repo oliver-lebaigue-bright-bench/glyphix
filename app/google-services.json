@@ -166,6 +166,14 @@
           }
         },
         {
+          "client_id": "252304807982-5ojhp83p95iom7laj7drr8to5uvgrj8c.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.glyphix.app",
+            "certificate_hash": "3853ab7c030aae1ebafc98dda023fd5f47739a30"
+          }
+        },
+        {
           "client_id": "252304807982-bm0qj43qv2g2vghd07r2hmafl2pbn6bb.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
@@ -174,11 +182,27 @@
           }
         },
         {
+          "client_id": "252304807982-pe560lumt4o8otl3gir17ik6t19p7jna.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.glyphix.app",
+            "certificate_hash": "3bb4b6975a8a3a618b99bd401505c8a7b9e76bdc"
+          }
+        },
+        {
           "client_id": "252304807982-re7gbj9mc3nee7rbnkk14hha4q4ss5ej.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.glyphix.app",
             "certificate_hash": "8022681a5d4ed914697f4ed16e9e4a6410863f16"
+          }
+        },
+        {
+          "client_id": "252304807982-vlru4eep9neibl1svguocdi4e53kig5g.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.glyphix.app",
+            "certificate_hash": "37270cd469aae91d49d1141202d39196c9b36d04"
           }
         },
         {

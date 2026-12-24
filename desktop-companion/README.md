@@ -31,7 +31,7 @@ The script will automatically search for your phone on the network and start str
 
 For users who want to sync their desktop RGB (via OpenRGB) and have the lighting pause during typing to prevent flicker, use:
 ```bash
-python openrgb_companion.py
+python desktop_companion_kivymd.py
 ```
 This version also includes optimized frequency ranges for the Nothing Phone (2a).
 
@@ -42,3 +42,7 @@ If auto-discovery fails, you can force a connection to a specific IP address:
 python desktop_companion.py --ip 192.168.1.50
 ```
 (Replace with the IP address shown in the Glyphix app).
+
+## Glyphix 2 development branch
+
+This Python companion is retained as a legacy fallback. The newer native platform-specific projects are `desktop-companion-windows`, `desktop-companion-macos`, and `desktop-companion-linux`; the original WPF source remains in `desktop-companion-wpf` for compatibility reference. None of these variants should be advertised as fully interchangeable until installation, capture and streaming tests pass on the corresponding devices. The new Live Mesh protocol is separately documented in `Docs/glyphix-2/live-mesh-v1.md` and does not transmit recordings.

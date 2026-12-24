@@ -10,8 +10,14 @@ java_bin=${JAVA_HOME:+"$JAVA_HOME/bin/"}java
   app/src/main/java/com/glyphix/app/logic/studio/*.java \
   app/src/main/java/com/glyphix/app/logic/safety/*.java \
   tests/release/*.java tests/mesh/*.java tests/studio/*.java tests/safety/*.java
-for suite in ReleaseVersionTest ReleaseAssetsTest SpectrumFrameTest MeshClockTest MeshPlaybackBufferTest LightTimelineTest TimelineCodecTest TorchSafetyLimiterTest; do
+for suite in ReleaseVersionTest ReleaseAssetsTest SpectrumFrameTest MeshClockTest MeshPlaybackBufferTest LightTimelineTest TimelineCodecTest TorchSafetyLimiterTest MeshPairingTest MeshRecordTest; do
   "$java_bin" -cp "$out" "$suite"
+done
+keytool_bin=${JAVA_HOME:+"$JAVA_HOME/bin/"}keytool
+keystore="$out/loopback-test.p12"
+"$keytool_bin" -genkeypair -alias mesh-test -keyalg EC -groupname secp256r1 -validity 1 -dname 'CN=Glyphix loopback test' -storetype PKCS12 -keystore "$keystore" -storepass test-only-password -keypass test-only-password >/dev/null 2>&1
+for suite in MeshTlsTest MeshSessionTest MeshControllerTest; do
+  "$java_bin" -cp "$out" "$suite" "$keystore"
 done
 PYTHONDONTWRITEBYTECODE=1 python3 tests/mesh/interop_test.py "$("$java_bin" -cp "$out" SpectrumFrameFixture)"
 node --test website/tests/release-assets.test.mjs

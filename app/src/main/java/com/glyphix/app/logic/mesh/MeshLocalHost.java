@@ -53,6 +53,10 @@ public final class MeshLocalHost implements Closeable {
                         synchronized (this) {
                             if (closed) { session.abort(); return; }
                             hub.addPairedPeer(session);
+                            // Retire this one-use gate before exposing the new peer.
+                            // The old finally block must not erase a fresh invitation.
+                            pending.close();
+                            if (gate == pending) { gate = null; code = ""; }
                             calibrating = null; status = "Paired";
                         }
                     } catch (IOException | RuntimeException e) {

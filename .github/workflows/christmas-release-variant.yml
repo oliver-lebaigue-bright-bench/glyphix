@@ -14,7 +14,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      GLYPHIX_RELEASE_KEYSTORE: ${{ runner.temp }}/glyphix-qa-only.jks
       GLYPHIX_RELEASE_STORE_PASSWORD: disposable-qa-only
       GLYPHIX_RELEASE_KEY_ALIAS: glyphix-qa-only
       GLYPHIX_RELEASE_KEY_PASSWORD: disposable-qa-only
@@ -37,6 +36,8 @@ jobs:
           cache-read-only: true
       - name: Create disposable QA signing identity
         run: |
+          export GLYPHIX_RELEASE_KEYSTORE="$RUNNER_TEMP/glyphix-qa-only.jks"
+          printf 'GLYPHIX_RELEASE_KEYSTORE=%s\n' "$GLYPHIX_RELEASE_KEYSTORE" >> "$GITHUB_ENV"
           keytool -genkeypair -noprompt -keystore "$GLYPHIX_RELEASE_KEYSTORE" -storetype PKCS12 -storepass "$GLYPHIX_RELEASE_STORE_PASSWORD" -keypass "$GLYPHIX_RELEASE_KEY_PASSWORD" -alias "$GLYPHIX_RELEASE_KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Glyphix QA ONLY,O=Disposable Test"
       - name: Compile stable variant with minification and resource shrinking
         run: bash .simpmusic-build/gradlew -p .simpmusic-build glyphix:assembleRelease -PglyphixStableRelease=true --no-configuration-cache
@@ -57,5 +58,5 @@ jobs:
       - name: Remove disposable APK and key
         if: always()
         run: |
-          rm -f "$GLYPHIX_RELEASE_KEYSTORE"
+          rm -f "$RUNNER_TEMP/glyphix-qa-only.jks"
           rm -f app/build/outputs/apk/release/*.apk

@@ -24,6 +24,9 @@ namespace GlyphixDesktopCompanion
         private readonly object _senderLock = new();
         private UdpClient? _sender;
         private IPEndPoint? _senderTarget;
+        private long _packetsSent;
+        private long _lastSendErrorLogTicks;
+        private long _lastSendStatLogTicks;
 
         public Action<byte[], int, IPEndPoint>? OnAudioDataReceived;
         public Action<string>? OnLog;
@@ -182,6 +185,9 @@ namespace GlyphixDesktopCompanion
                 {
                     _sender = client;
                     _senderTarget = new IPEndPoint(ip, port);
+                    _packetsSent = 0;
+                    _lastSendErrorLogTicks = 0;
+                    _lastSendStatLogTicks = DateTime.UtcNow.Ticks;
                 }
 
                 OnLog?.Invoke($"UDP stream sender ready -> {ip}:{port}");
@@ -205,7 +211,27 @@ namespace GlyphixDesktopCompanion
                 target = _senderTarget;
             }
             if (client == null || target == null || data.Length == 0) return;
-            try { client.Send(data, data.Length, target); } catch { }
+            try
+            {
+                client.Send(data, data.Length, target);
+                long sent = Interlocked.Increment(ref _packetsSent);
+                long now = DateTime.UtcNow.Ticks;
+                if (sent == 1 || now - _lastSendStatLogTicks >= TimeSpan.FromSeconds(5).Ticks)
+                {
+                    _lastSendStatLogTicks = now;
+                    OnLog?.Invoke($"UDP: Sent {sent} audio packets ({data.Length} B each) -> {target}");
+                }
+            }
+            catch (Exception ex)
+            {
+                long now = DateTime.UtcNow.Ticks;
+                if (now - _lastSendErrorLogTicks >= TimeSpan.FromSeconds(4).Ticks)
+                {
+                    _lastSendErrorLogTicks = now;
+                    string code = ex is SocketException se ? $" (SocketError={se.SocketErrorCode})" : "";
+                    OnLog?.Invoke($"UDP send error -> {target}: {ex.Message}{code}");
+                }
+            }
         }
 
         public void StopSender()
@@ -287,7 +313,7 @@ namespace GlyphixDesktopCompanion
             _responderCts = null;
         }
 
-        public async Task<string?> DiscoverPhoneAsync(CancellationToken ct)
+        public async Task<string?> DiscoverPhoneAsync(CancellationToken ct, string? hintEndpoint = null)
         {
             OnLog?.Invoke("Broadcasting UDP discovery for Nothing Phone...");
             var localIps = GetAllLocalIPv4Addresses();
@@ -297,14 +323,27 @@ namespace GlyphixDesktopCompanion
             client.EnableBroadcast = true;
 
             byte[] msg = Encoding.UTF8.GetBytes("GLYPHIX_DISCOVERY_REQUEST");
-            var broadcasts = GetBroadcastAddresses();
+            var targets = new HashSet<IPAddress>(GetBroadcastAddresses());
+            if (!string.IsNullOrWhiteSpace(hintEndpoint) && TryParseEndpoint(hintEndpoint, out string hintHost, out _) && IPAddress.TryParse(hintHost, out IPAddress? hintIp))
+            {
+                targets.Add(hintIp);
+            }
 
             var deadline = DateTime.UtcNow.AddSeconds(8);
+            bool loggedSendError = false;
             while (DateTime.UtcNow < deadline && !ct.IsCancellationRequested)
             {
-                foreach (var b in broadcasts)
+                foreach (var b in targets)
                 {
-                    try { await client.SendAsync(msg, msg.Length, new IPEndPoint(b, DiscoveryPort)); } catch { }
+                    try { await client.SendAsync(msg, msg.Length, new IPEndPoint(b, DiscoveryPort)); }
+                    catch (Exception ex)
+                    {
+                        if (!loggedSendError)
+                        {
+                            loggedSendError = true;
+                            OnLog?.Invoke($"Discovery send error -> {b}:{DiscoveryPort}: {ex.Message}");
+                        }
+                    }
                 }
 
                 using var windowCts = CancellationTokenSource.CreateLinkedTokenSource(ct);

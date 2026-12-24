@@ -967,7 +967,8 @@ internal fun GlyphixApp(
                             onGoogleSignIn = onGoogleSignIn,
                             padding = pagePadding,
                             onOpenProfile = { viewModel.showProfile() },
-                            onOpenMenu = { viewModel.toggleHamburgerMenu() }
+                            onOpenMenu = { viewModel.toggleHamburgerMenu() },
+                            active = selectedTab == Tab.Settings && visibleTabs.getOrNull(pagerState.currentPage) == Tab.Settings
                         )
                     }
                     else -> {}

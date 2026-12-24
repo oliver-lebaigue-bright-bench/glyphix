@@ -317,6 +317,10 @@ public final class TvActivity extends Activity {
         rate.setOnClickListener(v -> { flashRate = flashRate >= 2 ? .5f : flashRate + .5f;
             rate.setText("Pulse limit  ›  " + flashRate + " / second"); saveSettings(); }); addButton(controls, rate);
         Button start = button("Start  →", this::prepareStart); addButton(controls, start);
+        addButton(controls, button("Live Mesh  →  paired visual preview", () -> {
+            stopOutput();
+            startActivity(new Intent(this, TvMeshActivity.class));
+        }));
         addButton(controls, button("Safety warning & TV terms", this::showStartupWarning));
         addButton(controls, button("Exit", this::finish));
         info.addView(label("LISTEN LOCALLY", 15, ACCENT));

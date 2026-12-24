@@ -27,6 +27,8 @@ jobs:
           cache-dependency-path: website/package-lock.json
       - name: Test release, clock, envelope queue and Studio preview
         run: bash tests/v2/run.sh
+      - name: Test SDK public contracts and interop
+        run: bash tests/sdk/run.sh
       - name: Existing device and Smart Source checks
         run: bash tests/startup/run.sh
       - name: Build website
@@ -88,3 +90,19 @@ jobs:
           dotnet run --project tests/mesh-native/MeshNativeTests.csproj -c Release -- "$fixture"
       - name: Compile desktop companion
         run: dotnet build "${{ matrix.project }}" -c Release --nologo
+  tv-compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Compile TV viewer against shared protocol
+        run: gradle -p tvApp :compileDebugJavaWithJavac --console=plain

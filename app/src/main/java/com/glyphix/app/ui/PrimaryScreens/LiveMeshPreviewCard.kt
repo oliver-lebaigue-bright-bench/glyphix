@@ -18,7 +18,7 @@ import kotlinx.coroutines.delay
 
 /** Opt-in screen-only beta preview. Intentionally does not connect to Glyph, torch, microphone or other hardware. */
 @Composable
-internal fun LiveMeshPreviewCard() {
+internal fun LiveMeshPreviewCard(active: Boolean = true) {
     val controller = remember { MeshViewerController() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var expanded by remember { mutableStateOf(false) }
@@ -37,8 +37,11 @@ internal fun LiveMeshPreviewCard() {
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer); controller.close() }
     }
-    LaunchedEffect(expanded, controller) {
-        if (!expanded) return@LaunchedEffect
+    LaunchedEffect(active) {
+        if (!active) { controller.stop(); expanded = false; code = ""; levels = FloatArray(8); state = controller.state() }
+    }
+    LaunchedEffect(expanded, controller, active) {
+        if (!expanded || !active) return@LaunchedEffect
         while (true) {
             state = controller.state()
             levels = controller.preview()

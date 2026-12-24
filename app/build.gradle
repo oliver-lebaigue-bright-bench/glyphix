@@ -8,6 +8,13 @@ plugins {
     id 'com.google.devtools.ksp'
 }
 
+// Never use a debug key for a production APK. Credentials are supplied by the release owner.
+def releaseKeyPath = providers.environmentVariable('GLYPHIX_RELEASE_KEYSTORE').orNull
+def releaseStorePassword = providers.environmentVariable('GLYPHIX_RELEASE_STORE_PASSWORD').orNull
+def releaseKeyAlias = providers.environmentVariable('GLYPHIX_RELEASE_KEY_ALIAS').orNull
+def releaseKeyPassword = providers.environmentVariable('GLYPHIX_RELEASE_KEY_PASSWORD').orNull
+def releaseKeyAvailable = [releaseKeyPath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword].every { it != null && !it.isBlank() }
+
 android {
     namespace 'com.glyphix.app'
     compileSdk 37
@@ -17,8 +24,8 @@ android {
         applicationId "com.glyphix.app"
         minSdk 26
         targetSdk 34
-        versionCode 10
-        versionName '1.0.0-rc.1'
+        versionCode 11
+        versionName '2.0.0-dev'
     }
 
     sourceSets {
@@ -36,16 +43,18 @@ android {
             keyPassword 'android'
         }
         release {
-            storeFile rootProject.file('keystore/debug.keystore')
-            storePassword 'android'
-            keyAlias 'androiddebugkey'
-            keyPassword 'android'
+            if (releaseKeyAvailable) {
+                storeFile rootProject.file(releaseKeyPath)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
         }
     }
 
     buildTypes {
         release {
-            signingConfig signingConfigs.release
+            if (releaseKeyAvailable) signingConfig signingConfigs.release
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -72,6 +81,17 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
+}
+
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst {
+        if (!releaseKeyAvailable || !rootProject.file(releaseKeyPath).isFile()) {
+            throw new GradleException('Release signing requires the authorised Glyphix release keystore and credentials; use assembleDebug for development.')
+        }
+        if (rootProject.file(releaseKeyPath).canonicalFile == rootProject.file('keystore/debug.keystore').canonicalFile || releaseKeyAlias.equalsIgnoreCase('androiddebugkey')) {
+            throw new GradleException('A debug key cannot sign the release variant.')
+        }
+    }
 }
 
 kotlin {

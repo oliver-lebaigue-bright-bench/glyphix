@@ -33,9 +33,10 @@ public sealed class NativeMeshHost : IDisposable
         key=ECDsa.Create(ECCurve.NamedCurves.nistP256);var request=new CertificateRequest("CN=Glyphix ephemeral mesh",key,HashAlgorithmName.SHA256);
         using var created=request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1),DateTimeOffset.UtcNow.AddDays(1));
         // Schannel needs a user-key container; the default non-persistent PFX import removes it when disposed.
+        // macOS uses the platform-managed temporary keychain; EphemeralKeySet is unsupported.
         // Never install this certificate in a trusted root store or keep its PFX on disk.
         string password=Convert.ToHexString(RandomNumberGenerator.GetBytes(24));byte[] pfx=created.Export(X509ContentType.Pkcs12,password);
-        try{cert=new X509Certificate2(pfx,password,OperatingSystem.IsWindows()?X509KeyStorageFlags.UserKeySet:X509KeyStorageFlags.EphemeralKeySet);}
+        try{cert=new X509Certificate2(pfx,password,OperatingSystem.IsWindows()?X509KeyStorageFlags.UserKeySet:OperatingSystem.IsMacOS()?X509KeyStorageFlags.DefaultKeySet:X509KeyStorageFlags.EphemeralKeySet);}
         finally{CryptographicOperations.ZeroMemory(pfx);}
         listener=new TcpListener(IPAddress.Parse(host),port);try{listener.Start(4);}catch{cert.Dispose();key.Dispose();throw;}
     }

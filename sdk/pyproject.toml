@@ -1,0 +1,14 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "glyphix-sdk"
+version = "1.0.0"
+description = "Local visual-only codecs and preview tools for Glyphix"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.setuptools]
+packages = ["glyphix_sdk"]

@@ -1,6 +1,6 @@
 # Glyphix TV
 
-A standalone Android TV edition of Glyphix. Its package is `com.glyphix.tv`; it installs alongside the existing `com.glyphix.app` phone edition. The phone source, configuration, permissions and terms are unchanged.
+A standalone Android TV edition of Glyphix. Its package is `com.glyphix.tv`; it installs alongside the existing `com.glyphix.app` phone edition. The TV APK remains independent of the phone package and uses its shared Java visual-envelope protocol.
 
 Requirements: Android TV 8.0 (API 26) or later, a D-pad remote, and a TV/USB microphone for live microphone input. Remote voice-search microphones are not guaranteed to be available to third-party apps. The app also supports Android playback capture where the TV and source app permit it; protected content and apps that prohibit capture cannot be analysed.
 
@@ -8,7 +8,16 @@ The startup warning uses bundled offline narration in the Daniel, English (UK), 
 
 White pulses, colour washes, moving bars and rings react to live audio. Pulse frequency is limited to at most two pulses per second and brightness starts low. These limits do not guarantee safety: full-screen light, contrast, colours and patterns can still trigger symptoms. Do not use around anyone sensitive to flashing lights; stop immediately if anyone feels unwell. Warning guidance draws on the [Epilepsy Society](https://epilepsysociety.org.uk/understanding-epilepsy/photosensitive-epilepsy) and [Epilepsy Action](https://www.epilepsy.org.uk/info/seizure-triggers/photosensitive-epilepsy).
 
-Microphone and permitted playback audio are analysed locally in memory. Audio is not saved or transmitted; this TV app does not request Internet access. Only effect preferences are stored locally, and cloud backup/device transfer are disabled. Microphone capture runs only while the visualizer is active in the foreground. Android playback capture requires a fresh system consent and stops when the visualizer stops or the app leaves the foreground.
+Microphone and permitted playback audio are analysed locally in memory. Audio is not saved or transmitted. The TV app requests Internet access only for optional, explicitly paired local Live Mesh visual envelopes. Only effect preferences are stored locally, and cloud backup/device transfer are disabled. Microphone capture runs only while the visualizer is active in the foreground. Android playback capture requires a fresh system consent and stops when the visualizer stops or the app leaves the foreground.
+
+## Live Mesh
+
+After the existing safety gates, choose **Live Mesh → paired visual preview**. Use
+a fresh private local invitation from a trusted Glyphix host. The masked code is
+cleared after pairing or leaving the page. The viewer is still by default; optional
+gentle levels are bounded, screen-only, and never enable microphone capture,
+full-screen pulse effects or physical lights. Disconnect or press Back to stop;
+leaving the app clears the session. See the [TV Live Mesh developer guide](../Docs/glyphix-2/tv-live-mesh.md).
 
 ## Build
 

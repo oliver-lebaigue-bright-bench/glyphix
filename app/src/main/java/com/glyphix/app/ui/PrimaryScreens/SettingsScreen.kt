@@ -32,6 +32,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -63,7 +65,8 @@ internal fun SettingsScreen(
     padding: PaddingValues = PaddingValues(),
     onOpenProfile: () -> Unit = {},
     onOpenMenu: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    active: Boolean = true
 ) {
     val isGlass = LocalIsGlassTheme.current
     val haptics = LocalHapticFeedback.current
@@ -86,6 +89,13 @@ internal fun SettingsScreen(
     var isThemeExpanded by remember { mutableStateOf(false) }
     var isFontExpanded by remember { mutableStateOf(false) }
     var isIdlePatternExpanded by remember { mutableStateOf(false) }
+    var showWorlds by remember { mutableStateOf(false) }
+    LaunchedEffect(active) { if (!active) showWorlds = false }
+    if (showWorlds) {
+        Dialog(onDismissRequest = { showWorlds = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize()) { WorldsScreen(onDismiss = { showWorlds = false }, localVisuals = { if (viewModel.runningState.value) viewModel.fftState.value else floatArrayOf() }) }
+        }
+    }
 
     StaggeredEntranceColumn(
         modifier = modifier
@@ -581,7 +591,16 @@ internal fun SettingsScreen(
         }
 
         // Glyphix 2 beta: visual-only opt-in local pairing preview.
-        AnimatedItem { LiveMeshPreviewCard() }
+        AnimatedItem { LiveMeshPreviewCard(active) }
+        AnimatedItem { LiveMeshHostCard(viewModel, active) }
+        AnimatedItem { StudioPreviewCard() }
+        AnimatedItem {
+            MockupCard {
+                Text("Worlds", style = MaterialTheme.typography.titleLarge)
+                Text("Explore three procedural visual spaces with low-motion controls and optional Live Mesh input.", style = MaterialTheme.typography.bodyMedium)
+                OutlinedButton(onClick = { showWorlds = true }) { Text("Open Worlds") }
+            }
+        }
 
         // Latency Compensation Card (Exact original LatencyCard moved to Settings)
         AnimatedItem {

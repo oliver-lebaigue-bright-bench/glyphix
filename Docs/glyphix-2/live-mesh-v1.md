@@ -43,3 +43,7 @@ Authenticated stream records consist of a one-byte type, two-byte unsigned big-e
 With a local capture already selected, choose **Desktop Only** then start capture. Open **Live Mesh**, select the private LAN IPv4 address, and create a private invitation. Copy it to the Android development preview. Each new viewer requires a separate private, single-use invitation. The dialog displays paired viewer count, forgets expired/used codes, and closing it stops sharing. Stopping capture or leaving Desktop Only stops the host. This path sends visual envelopes only; it does not turn on the legacy raw-audio sender or any remote hardware.
 
 Run the native TLS loopback tests using the .NET 8 SDK: `dotnet run --project tests/mesh-native/MeshNativeTests.csproj -c Release`. CI additionally compares a canonical JVM-generated frame and builds each native desktop companion. These checks do not capture music or enable physical output.
+
+## Phone host
+
+Settings → Host Live Mesh starts an explicit local server with a temporary AndroidKeyStore identity. Select a private Wi-Fi address and either the built-in static visual test pattern or the existing capture's visual levels. It never initiates capture. Existing capture stopping, closing the host, leaving Settings or the app entering the background closes the host. Pair a viewer with a privately copied one-use code. The key is deleted when the host stops; the Android OS keeps key material non-exportable. No physical lights are activated by Live Mesh. Physical handset/TV interoperability still requires on-device testing.

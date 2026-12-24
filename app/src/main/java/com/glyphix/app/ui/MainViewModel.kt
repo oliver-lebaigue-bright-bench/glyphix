@@ -747,7 +747,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             val asset = assets.getJSONObject(j)
                             val candidate = asset.optString("browser_download_url")
                             val rank = com.glyphix.app.logic.update.ReleaseAssets.rank(asset.optString("name"), android.os.Build.SUPPORTED_ABIS)
-                            if (rank < bestRank && candidate.startsWith("https://")) {
+                            if (rank < bestRank && com.glyphix.app.logic.update.UpdatePolicy.allowedAsset(candidate)) {
                                 apkUrl = candidate
                                 bestRank = rank
                             }
@@ -829,99 +829,112 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun downloadAndInstallUpdate(apkUrl: String, versionName: String) {
+        if (_appUpdateStatus.value is AppUpdateStatus.Downloading) return
+        _appUpdateStatus.value = AppUpdateStatus.Downloading(0f)
         viewModelScope.launch(Dispatchers.IO) {
-            _appUpdateStatus.value = AppUpdateStatus.Downloading(0f)
             var connection: HttpURLConnection? = null
+            var partial: File? = null
+            var keep = false
             try {
-                Log.d("MainViewModel", "Starting update download from $apkUrl")
+                require(com.glyphix.app.logic.update.UpdatePolicy.allowedAsset(apkUrl)) {
+                    "Update must come from the official Glyphix GitHub release."
+                }
                 var currentUrl = apkUrl
-                var redirectCount = 0
-                var finalConnection: HttpURLConnection? = null
-
-                while (redirectCount < 5) {
-                    val url = URL(currentUrl)
-                    connection = url.openConnection() as HttpURLConnection
-                    connection.instanceFollowRedirects = true
-                    connection.setRequestProperty("User-Agent", "Glyphix-App")
-                    connection.connectTimeout = 15000
-                    connection.readTimeout = 60000
-
-                    val responseCode = connection.responseCode
-                    if (responseCode == HttpURLConnection.HTTP_MOVED_PERM ||
-                        responseCode == HttpURLConnection.HTTP_MOVED_TEMP ||
-                        responseCode == 307 || responseCode == 308
-                    ) {
-                        val location = connection.getHeaderField("Location")
-                        connection.disconnect()
-                        if (location != null) {
-                            currentUrl = location
-                            redirectCount++
-                            continue
+                var ready = false
+                repeat(6) {
+                    if (!ready) {
+                        require(com.glyphix.app.logic.update.UpdatePolicy.allowedRedirect(currentUrl)) { "Untrusted update redirect." }
+                        val conn = URL(currentUrl).openConnection() as HttpURLConnection
+                        connection = conn
+                        conn.instanceFollowRedirects = false
+                        conn.setRequestProperty("User-Agent", "Glyphix-App")
+                        conn.connectTimeout = 15000
+                        conn.readTimeout = 60000
+                        val status = conn.responseCode
+                        if (status in listOf(301, 302, 303, 307, 308)) {
+                            val location = conn.getHeaderField("Location") ?: error("Missing redirect.")
+                            currentUrl = java.net.URI(currentUrl).resolve(location).toString()
+                            conn.disconnect()
+                            connection = null
+                        } else {
+                            require(status == HttpURLConnection.HTTP_OK) { "Download failed: HTTP $status" }
+                            ready = true
                         }
-                    }
-                    finalConnection = connection
-                    break
-                }
-
-                val conn = finalConnection ?: throw Exception("Failed to establish connection")
-                val responseCode = conn.responseCode
-                if (responseCode == HttpURLConnection.HTTP_OK) {
-                    val fileLength = conn.contentLengthLong.takeIf { it > 0 } ?: conn.contentLength.toLong()
-                    val cacheDir = ctx.externalCacheDir ?: ctx.cacheDir
-                    val destinationFile = File(cacheDir, "update_${versionName.replace('/', '_')}.apk")
-                    
-                    if (destinationFile.exists()) {
-                        destinationFile.delete()
-                    }
-
-                    conn.inputStream.use { input ->
-                        FileOutputStream(destinationFile).use { output ->
-                            val buffer = ByteArray(32768)
-                            var bytesRead: Int
-                            var totalBytesRead = 0L
-
-                            while (input.read(buffer).also { bytesRead = it } != -1) {
-                                output.write(buffer, 0, bytesRead)
-                                totalBytesRead += bytesRead
-                                if (fileLength > 0) {
-                                    val progress = (totalBytesRead.toFloat() / fileLength.toFloat()).coerceIn(0f, 1f)
-                                    _appUpdateStatus.value = AppUpdateStatus.Downloading(progress)
-                                }
-                            }
-                        }
-                    }
-
-                    if (destinationFile.exists() && destinationFile.length() > 0) {
-                        Log.d("MainViewModel", "Update downloaded successfully (${destinationFile.length()} bytes)")
-                        _appUpdateStatus.value = AppUpdateStatus.Idle
-                        withContext(Dispatchers.Main) {
-                            installApk(destinationFile)
-                        }
-                    } else {
-                        throw Exception("Downloaded file is empty or missing")
-                    }
-                } else {
-                    Log.e("MainViewModel", "Download failed with HTTP $responseCode")
-                    withContext(Dispatchers.Main) {
-                        Toast.makeText(ctx, "Download failed: HTTP $responseCode", Toast.LENGTH_SHORT).show()
-                        _appUpdateStatus.value = AppUpdateStatus.Error("Download failed: HTTP $responseCode")
                     }
                 }
-            } catch (e: Exception) {
-                Log.e("MainViewModel", "Download failed with error", e)
+                val conn = connection?.takeIf { ready } ?: error("Too many redirects.")
+                val fileLength = conn.contentLengthLong
+                val limit = com.glyphix.app.logic.update.UpdatePolicy.MAX_BYTES
+                require(fileLength <= limit) { "Update exceeds the download size limit." }
+                val updates = File(ctx.cacheDir, "verified_updates").apply { mkdirs() }
+                val destination = File.createTempFile("glyphix-update-", ".apk", updates)
+                partial = destination
+                var total = 0L
+                conn.inputStream.use { input ->
+                    FileOutputStream(destination).use { output ->
+                        val buffer = ByteArray(32768)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            total += n
+                            require(total <= limit) { "Update exceeds the download size limit." }
+                            output.write(buffer, 0, n)
+                            if (fileLength > 0) _appUpdateStatus.value = AppUpdateStatus.Downloading((total.toDouble()/fileLength).toFloat().coerceIn(0f,1f))
+                        }
+                    }
+                }
+                require(total > 0 && (fileLength <= 0 || total == fileLength)) { "Incomplete update download." }
+                require(verifyUpdatePackage(destination, versionName)) {
+                    "This APK does not match the installed Glyphix package, signing certificate, or requested release version."
+                }
                 withContext(Dispatchers.Main) {
-                    val errorMsg = e.message ?: "Unknown download error"
-                    Toast.makeText(ctx, "Download error: $errorMsg", Toast.LENGTH_SHORT).show()
-                    _appUpdateStatus.value = AppUpdateStatus.Error(errorMsg)
+                    if (installApk(destination)) {
+                        keep = true
+                        _appUpdateStatus.value = AppUpdateStatus.Idle
+                    } else _appUpdateStatus.value = AppUpdateStatus.Error("Unable to open Android's package installer.")
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                _appUpdateStatus.value = AppUpdateStatus.Idle
+                throw e
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    val error = e.message ?: "Update verification failed"
+                    Toast.makeText(ctx, error, Toast.LENGTH_SHORT).show()
+                    _appUpdateStatus.value = AppUpdateStatus.Error(error)
                 }
             } finally {
                 connection?.disconnect()
+                if (!keep) partial?.delete()
             }
         }
     }
 
-    private fun installApk(file: File) {
-        try {
+    /** PackageManager inspects the archive; the system installer independently enforces signing. */
+    @Suppress("DEPRECATION")
+    private fun verifyUpdatePackage(file: File, requestedVersion: String): Boolean {
+        return try {
+            val pm = ctx.packageManager
+            val modern = android.os.Build.VERSION.SDK_INT >= 28
+            val flags = if (modern) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+            val installed = pm.getPackageInfo(ctx.packageName, flags)
+            val candidate = pm.getPackageArchiveInfo(file.absolutePath, flags) ?: return false
+            fun code(info: android.content.pm.PackageInfo): Long = if (modern) info.longVersionCode else info.versionCode.toLong()
+            fun signers(info: android.content.pm.PackageInfo): Set<String> {
+                val signatures = if (modern) info.signingInfo?.apkContentsSigners else info.signatures
+                return signatures.orEmpty().map { signature ->
+                    java.security.MessageDigest.getInstance("SHA-256").digest(signature.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                }.toSet()
+            }
+            val flagsInArchive = candidate.applicationInfo?.flags ?: return false
+            com.glyphix.app.logic.update.UpdatePolicy.allowedPackage(installed.packageName, candidate.packageName,
+                code(installed), code(candidate), requestedVersion, candidate.versionName,
+                flagsInArchive and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0,
+                signers(installed), signers(candidate))
+        } catch (_: Exception) { false }
+    }
+
+    private fun installApk(file: File): Boolean {
+        return try {
             val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/vnd.android.package-archive")
@@ -929,9 +942,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             ctx.startActivity(intent)
+            true
         } catch (e: Exception) {
             Log.e("MainViewModel", "Installation failed", e)
-            Toast.makeText(ctx, "Installation failed: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, "Installation failed", Toast.LENGTH_SHORT).show()
+            false
         }
     }
 

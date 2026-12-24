@@ -9,8 +9,8 @@ android {
         applicationId 'com.glyphix.tv'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '1.0-tv-beta.1'
+        versionCode 2
+        versionName '2.0.0-tv-dev'
         testInstrumentationRunner 'com.glyphix.tv.GateInstrumentation'
     }
     signingConfigs {
@@ -27,6 +27,16 @@ android {
         }
         release {
             minifyEnabled false
+        }
+    }
+    // Reuse the phone's Java-only authenticated envelope and Worlds motion policy.
+    // These are pure Java sources and require no phone app or Kotlin plugin.
+    sourceSets {
+        main {
+            java.srcDirs += [
+                    '../app/src/main/java/com/glyphix/app/logic/mesh',
+                    '../app/src/main/java/com/glyphix/app/logic/worlds'
+            ]
         }
     }
     compileOptions {

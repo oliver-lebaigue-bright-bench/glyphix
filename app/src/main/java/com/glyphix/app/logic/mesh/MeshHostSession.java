@@ -5,10 +5,10 @@ import java.io.IOException;
 import java.util.function.LongSupplier;
 
 /** Single-paired-viewer transport; caller performs IO on a worker, never the main UI thread. */
-public final class MeshHostSession implements Closeable {
+public final class MeshHostSession implements Closeable, MeshHub.Peer {
     private final MeshWireSession wire;
     private final LongSupplier micros;
-    private boolean ready;
+    private volatile boolean ready;
     private long sequence;
     public MeshHostSession(MeshWireSession wire,LongSupplier micros){if(wire==null||micros==null)throw new IllegalArgumentException("Missing session inputs");this.wire=wire;this.micros=micros;}
     public void awaitCalibration()throws IOException{
@@ -24,13 +24,19 @@ public final class MeshHostSession implements Closeable {
             throw new IOException("Calibration did not complete");
         }catch(IOException|RuntimeException ex){try{close();}catch(IOException ignored){}throw ex;}
     }
-    public synchronized void publish(float[] bands,long leadMicros)throws IOException{
-        if(!ready||wire.isClosed())throw new IOException("Mesh viewer not ready");
+    public void publish(float[] bands,long leadMicros)throws IOException{
         if(leadMicros<20_000||leadMicros>250_000)throw new IllegalArgumentException("Presentation lead out of bounds");
-        if(sequence==Long.MAX_VALUE)throw new IOException("Mesh sequence exhausted");
-        long presentation=Math.addExact(micros.getAsLong(),leadMicros);
-        wire.send(MeshRecord.frame(new SpectrumFrame(sequence++,presentation,bands)));
+        publishAt(bands,Math.addExact(micros.getAsLong(),leadMicros));
     }
+    @Override public synchronized boolean publishAt(float[] bands,long presentationMicros)throws IOException{
+        if(!ready||wire.isClosed())throw new IOException("Mesh viewer not ready");
+        long now=micros.getAsLong();if(presentationMicros<now)return false;
+        if(presentationMicros-now>250_000)throw new IllegalArgumentException("Presentation lead out of bounds");
+        if(sequence==Long.MAX_VALUE)throw new IOException("Mesh sequence exhausted");
+        wire.send(MeshRecord.frame(new SpectrumFrame(sequence++,presentationMicros,bands)));return true;
+    }
+    /** Immediate socket shutdown without waiting for a slow writer. */
+    @Override public void abort()throws IOException{ready=false;wire.close();}
     @Override public synchronized void close()throws IOException{
         ready=false;try{if(!wire.isClosed())wire.send(MeshRecord.stop());}finally{wire.close();}
     }

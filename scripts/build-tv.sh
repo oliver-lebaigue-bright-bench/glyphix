@@ -3,8 +3,8 @@ set -euo pipefail
 
 # Independent TV build: no phone modules, root Gradle plugins or phone signer.
 tv_root="$(cd "$(dirname "$0")/.." && pwd)"
-tv_gradle_version=9.0
-tv_gradle_sha=ed721e737c355f303f295b9d37aa15f43dbda114dbe148f9ecf4144ae2c90c6c
+tv_gradle_version=8.13
+tv_gradle_sha=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78
 tv_tools="$tv_root/.gradle/tv-toolchain"
 tv_gradle="${TV_GRADLE_HOME:-$tv_tools/gradle-$tv_gradle_version}/bin/gradle"
 

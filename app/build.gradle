@@ -103,6 +103,11 @@ kotlin {
     }
 }
 
+configurations.configureEach {
+    // Use Android's platform JSON classes, not the desktop implementation.
+    exclude group: 'org.json', module: 'json'
+}
+
 dependencies {
     implementation 'com.google.code.gson:gson:2.10.1'
 

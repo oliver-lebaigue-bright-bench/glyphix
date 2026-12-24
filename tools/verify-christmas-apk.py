@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import struct
 import sys
 import zipfile
 
@@ -93,6 +94,32 @@ def evaluate_manifest(tree, resources):
     return errors
 
 
+def shadowed_json_classes(archive):
+    """DEX class definitions, not references: Android owns org.json at runtime."""
+    found = set()
+    for name in archive.namelist():
+        if not re.fullmatch(r"classes\d*\.dex", name):
+            continue
+        data = archive.read(name)
+        u32 = lambda offset: struct.unpack_from("<I", data, offset)[0]
+        if not data.startswith(b"dex\n") or len(data) < 112:
+            raise ValueError(f"Invalid DEX header: {name}")
+        strings, types, count, defs = u32(60), u32(68), u32(96), u32(100)
+        for index in range(count):
+            type_index = u32(defs + 32 * index)
+            string_index = u32(types + 4 * type_index)
+            offset = u32(strings + 4 * string_index)
+            # Skip the ULEB128 UTF-16 length. Class descriptors are ASCII here.
+            while data[offset] & 0x80:
+                offset += 1
+            offset += 1
+            end = data.index(b"\0", offset)
+            descriptor = data[offset:end]
+            if descriptor.startswith(b"Lorg/json/"):
+                found.add(descriptor.decode("ascii"))
+    return sorted(found)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
@@ -116,11 +143,14 @@ def main():
                 raise ValueError("Archive contains duplicate entries.")
             if archive.testzip() is not None:
                 raise ValueError("Archive integrity check failed.")
+            shadowed_json = shadowed_json_classes(archive)
             host_notice = archive.read("assets/LICENSE").decode("utf-8")
             if not host_notice.startswith("# MIT LICENSE") or "third-party" not in host_notice.lower():
                 raise ValueError("Bundled host MIT and component attribution notice is missing.")
 
         errors, report = evaluate(badging, signing, set(members), expected)
+        if shadowed_json:
+            errors.append("APK packages Android platform JSON classes: " + ", ".join(shadowed_json))
         aapt = str(args.build_tools / ("aapt2" + suffix))
         tree = subprocess.run([aapt, "dump", "xmltree", str(apk), "--file", "AndroidManifest.xml"],
                               check=True, capture_output=True, text=True, timeout=60).stdout

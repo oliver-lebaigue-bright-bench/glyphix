@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+java_bin=${JAVA_HOME:+"$JAVA_HOME/bin/"}java
+"$java_bin" com.sun.tools.javac.Main -d "$out" \
+  app/src/main/java/com/glyphix/app/logic/update/ReleaseVersion.java \
+  app/src/main/java/com/glyphix/app/logic/mesh/*.java \
+  app/src/main/java/com/glyphix/app/logic/studio/*.java \
+  tests/release/ReleaseVersionTest.java tests/mesh/*.java tests/studio/*.java
+for suite in ReleaseVersionTest SpectrumFrameTest MeshClockTest MeshPlaybackBufferTest LightTimelineTest; do
+  "$java_bin" -cp "$out" "$suite"
+done
+node --test website/tests/release-assets.test.mjs

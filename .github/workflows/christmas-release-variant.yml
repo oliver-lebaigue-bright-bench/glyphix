@@ -1,0 +1,61 @@
+name: Christmas minified release QA (not for distribution)
+on:
+  push:
+    branches: [release-candidate-christmas]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: christmas-release-variant-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  release-qa:
+    if: github.ref == 'refs/heads/release-candidate-christmas'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GLYPHIX_RELEASE_KEYSTORE: ${{ runner.temp }}/glyphix-qa-only.jks
+      GLYPHIX_RELEASE_STORE_PASSWORD: disposable-qa-only
+      GLYPHIX_RELEASE_KEY_ALIAS: glyphix-qa-only
+      GLYPHIX_RELEASE_KEY_PASSWORD: disposable-qa-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '16111833'
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0'
+      - name: Prepare pinned integration
+        run: python3 simpmusic-integration/prepare.py
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Create disposable QA signing identity
+        run: |
+          keytool -genkeypair -noprompt -keystore "$GLYPHIX_RELEASE_KEYSTORE" -storetype PKCS12 -storepass "$GLYPHIX_RELEASE_STORE_PASSWORD" -keypass "$GLYPHIX_RELEASE_KEY_PASSWORD" -alias "$GLYPHIX_RELEASE_KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Glyphix QA ONLY,O=Disposable Test"
+      - name: Compile stable variant with minification and resource shrinking
+        run: bash .simpmusic-build/gradlew -p .simpmusic-build glyphix:assembleRelease -PglyphixStableRelease=true --no-configuration-cache
+      - name: Verify QA binary shape and reject publication
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(app/build/outputs/apk/release/*.apk)
+          test "${#files[@]}" -eq 1
+          apk="${files[0]}"
+          bt="$ANDROID_HOME/build-tools/37.0.0"
+          cert=$(keytool -exportcert -keystore "$GLYPHIX_RELEASE_KEYSTORE" -storepass "$GLYPHIX_RELEASE_STORE_PASSWORD" -alias "$GLYPHIX_RELEASE_KEY_ALIAS" | sha256sum | cut -d' ' -f1)
+          if python3 tools/verify-christmas-apk.py "$apk" --build-tools "$bt" --expected-cert-sha256 "$cert" > "$RUNNER_TEMP/qa-verification.json"; then
+            echo "QA certificate unexpectedly passed production verification"
+            exit 1
+          fi
+          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["errors"] == ["Disposable QA signing identity is not eligible."], r["errors"]; print("Stable variant package, version, ABI, signature, and archive checks passed. QA signing identity correctly rejected for distribution.")' "$RUNNER_TEMP/qa-verification.json"
+      - name: Remove disposable APK and key
+        if: always()
+        run: |
+          rm -f "$GLYPHIX_RELEASE_KEYSTORE"
+          rm -f app/build/outputs/apk/release/*.apk

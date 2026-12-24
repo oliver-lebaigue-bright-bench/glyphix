@@ -2,6 +2,7 @@ package com.glyphix.app.util
 
 import com.glyphix.app.service.AudioCaptureService
 import com.glyphix.app.ui.MainActivity
+import com.glyphix.app.logic.terms.TermsStore
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -21,7 +22,7 @@ class PermissionTrampolineActivity : ComponentActivity() {
 
     private val projectionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            if (result.resultCode == Activity.RESULT_OK && result.data != null) {
+            if (TermsStore.hasAccepted(this) && result.resultCode == Activity.RESULT_OK && result.data != null) {
                 val serviceIntent = Intent(this, AudioCaptureService::class.java).apply {
                     putExtra(AudioCaptureService.EXTRA_RESULT_CODE, result.resultCode)
                     putExtra(AudioCaptureService.EXTRA_DATA, result.data)
@@ -34,6 +35,11 @@ class PermissionTrampolineActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!TermsStore.hasAccepted(this)) {
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            finish()
+            return
+        }
         val analytics = AnalyticsHelper(this)
         analytics.logScreenView("permission_trampoline")
         

@@ -1208,14 +1208,13 @@ private fun drawEditorGlyphs(scope: DrawScope, device: Int, selectedIndices: Lis
                 drawPathSegmentedVertical(
                     scope,
                     it,
-                    (0..6).toList(),
+                    (0..5).toList(),
                     selectedIndices,
                     intensities,
                     selectedColor,
                     normalColor,
                     baseAlpha,
-                    vertical = true,
-                    specialBaseColors = mapOf(6 to Color.Red)
+                    vertical = true
                 )
             }
         }
@@ -1224,7 +1223,7 @@ private fun drawEditorGlyphs(scope: DrawScope, device: Int, selectedIndices: Lis
                 scope.drawPath(it, Color.White.copy(alpha = 0.05f))
                 scope.drawPath(it, Color.White.copy(alpha = 0.15f), style = Stroke(width = 1f))
             }
-            paths["p4b_bar"]?.let { drawPathSegmentedVertical(scope, it, (0..4).toList(), selectedIndices, intensities, selectedColor, normalColor, baseAlpha, vertical = true, specialBaseColors = mapOf(4 to Color.Red)) }
+            paths["p4b_bar"]?.let { drawPathSegmentedVertical(scope, it, (0..3).toList(), selectedIndices, intensities, selectedColor, normalColor, baseAlpha, vertical = true) }
         }
         DeviceProfile.DEVICE_NP4APRO, DeviceProfile.DEVICE_NP3 -> {
             val isPro = device == DeviceProfile.DEVICE_NP4APRO

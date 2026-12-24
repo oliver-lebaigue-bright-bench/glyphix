@@ -27,7 +27,7 @@ android {
         applicationId "com.glyphix.app"
         minSdk 26
         targetSdk 36
-        versionCode 11
+        versionCode stableRequested ? 12 : 11
         versionName stableRequested ? '1.0.0' : '1.0.0-rc.2'
         manifestPlaceholders = [discordRedirectScheme: 'discord-1165706613961789445']
     }

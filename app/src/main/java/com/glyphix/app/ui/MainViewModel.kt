@@ -1296,15 +1296,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    val _strobeEnabled = MutableStateFlow(false)
+    private val _strobeEnabled = MutableStateFlow(false)
     val strobeEnabled = _strobeEnabled.asStateFlow()
 
+    @Suppress("UNUSED_PARAMETER")
     fun setStrobeEnabled(enabled: Boolean) {
-        _strobeEnabled.value = enabled
-        MainActivity.serviceStatic?.setStrobeEnabled(enabled)
+        // Dedicated rapid strobe is disabled until a separately reviewed implementation exists.
+        _strobeEnabled.value = false
+        MainActivity.serviceStatic?.setStrobeEnabled(false)
         viewModelScope.launch(Dispatchers.IO) {
             ctx.getSharedPreferences("viz_prefs", Context.MODE_PRIVATE)
-                .edit { putBoolean("strobe_enabled", enabled) }
+                .edit { remove("strobe_enabled") }
         }
     }
 
@@ -2617,7 +2619,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         _idleBreathingEnabled.value = prefs.getBoolean("idle_breathing_enabled", false)
         _idlePattern.value = prefs.getString("idle_pattern", "pulse") ?: "pulse"
-        _strobeEnabled.value = prefs.getBoolean("strobe_enabled", false)
+        _strobeEnabled.value = false
+        prefs.edit { remove("strobe_enabled") }
         _disableGlyphsWhenSilent.value = prefs.getBoolean("disable_glyphs_when_silent", false)
         _overlayEnabled.value = prefs.getBoolean("overlay_enabled", false)
         _overlayTopEnabled.value = prefs.getBoolean("overlay_top_enabled", true)

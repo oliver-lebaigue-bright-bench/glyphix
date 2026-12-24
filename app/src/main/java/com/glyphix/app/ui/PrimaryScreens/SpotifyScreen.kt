@@ -403,7 +403,7 @@ fun SpotifyScreen(
 
     if (showClientIdDialog) {
         SpotifyCustomClientIdDialog(
-            currentClientId = authManager.getClientId(),
+            currentClientId = authManager.getConfiguredClientId(),
             onDismiss = { showClientIdDialog = false },
             onSave = { newId ->
                 authManager.setClientId(newId)
@@ -1290,8 +1290,7 @@ private fun SpotifyCustomClientIdDialog(
     val haptics = LocalHapticFeedback.current
 
     val redirectUri = "glyphix://spotify-callback"
-    val packageName = "com.glyphix.app"
-    val sha1 = "38:53:AB:7C:03:0A:AE:1E:BA:FC:98:DD:A0:23:FD:5F:47:73:9A:30"
+    val packageName = context.packageName
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1317,7 +1316,7 @@ private fun SpotifyCustomClientIdDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "To enable Spotify login, create a free Spotify app in 30 seconds:",
+                    text = "A maintainer must supply a registered Spotify client ID authorized for the exact redirect URI. Never enter a client secret. If Spotify rejects the callback, this login is unavailable.",
                     style = MaterialTheme.typography.bodySmall,
                     color = mockupTextColor()
                 )
@@ -1343,7 +1342,7 @@ private fun SpotifyCustomClientIdDialog(
 
                 // Step 2 & 3: Copy Info
                 Text(
-                    text = "2. Click 'Create App', and add these settings:",
+                    text = "2. Confirm the registered app is authorized for these settings:",
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                     color = mockupTextColor()
                 )
@@ -1372,7 +1371,7 @@ private fun SpotifyCustomClientIdDialog(
 
                 // Step 4: Client ID input
                 Text(
-                    text = "3. Copy your Client ID & paste below:",
+                    text = "3. Paste your authorized public Client ID:",
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                     color = mockupTextColor()
                 )
@@ -1389,7 +1388,8 @@ private fun SpotifyCustomClientIdDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSave(clientIdText) },
+                onClick = { onSave(clientIdText.trim()) },
+                enabled = clientIdText.trim().matches(Regex("[A-Za-z0-9_-]{1,128}")),
                 colors = ButtonDefaults.buttonColors(containerColor = SpotifyGreen),
                 shape = RoundedCornerShape(12.dp)
             ) {

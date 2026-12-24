@@ -409,11 +409,11 @@ Provide zones covering the segments from index 0 to ${ledCount - 1}.
             """.trimIndent()
 
             DeviceProfile.DEVICE_NP4A -> """
-- 0..6: Single vertical strip bar with 7 addressable LED segments (0 is top, 6 is bottom)
+- 0..5: Single vertical Glyph Bar with 6 supported channels (0 is top, 5 is bottom)
             """.trimIndent()
 
             DeviceProfile.DEVICE_NP4B -> """
-- 0..4: Single vertical strip bar with 5 addressable LED segments (0 is top, 4 is bottom)
+- 0..3: Single vertical Glyph Bar with 4 supported channels (0 is top, 3 is bottom)
             """.trimIndent()
 
             DeviceProfile.DEVICE_NP4APRO -> """

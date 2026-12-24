@@ -885,7 +885,40 @@ def _patch_remaining_host_refs(app_dir: Path):
     if br_file.exists():
         br_text = br_file.read_text()
         br_text = br_text.replace('SETTINGS_FILENAME = "settings.preferences_pb"', 'SETTINGS_FILENAME = "jusplayer_settings.preferences_pb"')
+        # Full backup may include account settings and raw databases. Do not write or restore
+        # credential-bearing archives in Glyphix until a scoped non-secret format is audited.
+        message = "Full music backup and restore are disabled until credential-safe backups are available."
+        for function, next_marker in (
+            ('        fun backup(', '        fun restore('),
+            ('        fun restore(', '        private suspend fun writeSettingsToXml('),
+        ):
+            start = br_text.index(function)
+            signature_end = br_text.index(') {', start) + len(') {')
+            end = br_text.index(next_marker, signature_end)
+            br_text = br_text[:signature_end] + '\n            _backupEvent.tryEmit("' + message + '")\n        }\n\n' + br_text[end:]
+        start = br_text.index('        suspend fun validateBackup(')
+        signature_end = br_text.index('): BackupValidationResult =', start) + len('): BackupValidationResult =')
+        end = br_text.index('        companion object {', signature_end)
+        br_text = br_text[:signature_end] + """
+            BackupValidationResult(
+                isValid = false,
+                availableCategories = emptySet(),
+                errorMessage = "Full music backup and restore are disabled until credential-safe backups are available.",
+            )
+
+""" + br_text[end:]
         br_file.write_text(br_text)
+    backup_ui = app_dir / "src/main/kotlin/moe/rukamori/archivetune/ui/screens/settings/BackupAndRestore.kt"
+    if backup_ui.exists():
+        ui_text = backup_ui.read_text()
+        ui_text = ui_text.replace('description = stringResource(R.string.backup_create_backup_desc),',
+            'description = "Disabled until credential-safe backups are available.",')
+        ui_text = ui_text.replace('onClick = { showBackupOptionsDialog = true },', 'onClick = {},')
+        ui_text = ui_text.replace('description = stringResource(R.string.restore_select_backup),',
+            'description = "Full backup restore is disabled. Existing backups are unchanged.",')
+        ui_text = ui_text.replace('onClick = { restoreLauncher.launch(arrayOf("application/octet-stream", "application/zip")) },',
+            'onClick = {},')
+        backup_ui.write_text(ui_text)
 
     # Isolate JusPlayer's Media3 SimpleCache folders from SimpMusic's files/download & cache/exoplayer
     storage_file = app_dir / "src/main/kotlin/moe/rukamori/archivetune/storage/StorageLocationRepository.kt"

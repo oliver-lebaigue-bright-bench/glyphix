@@ -50,6 +50,17 @@ internal fun LicenseScreen(
             )
 
             ScreenTitle(text = stringResource(R.string.license_title).uppercase())
+            var showTerms by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            TextButton(onClick = { showTerms = !showTerms }) {
+                Text(stringResource(R.string.terms_review_title))
+            }
+            if (showTerms) {
+                Text(stringResource(R.string.terms_draft_label, com.glyphix.app.logic.terms.TermsAcceptancePolicy.VERSION),
+                    style = MaterialTheme.typography.bodySmall)
+                TermsAndSafetyContent()
+                Spacer(Modifier.height(12.dp))
+            }
+
 
             if (com.glyphix.app.music.MusicIntegration.available) {
                 val context = androidx.compose.ui.platform.LocalContext.current

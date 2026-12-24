@@ -33,35 +33,45 @@ def prepare_android_extras(source: Path, host: Path):
             text = text.replace('Download/SimpMusic', 'Download/Glyphix/Music')
             text = text.replace('Downloads/SimpMusic', 'Downloads/Glyphix/Music')
             if original.name == 'AutoBackupWorker.kt':
-                # Downloads MediaStore APIs only exist on API 29+. Earlier supported
-                # phones use the app-owned external downloads directory without permissions.
-                text = text.replace(
-                    """        return try {
-            val contentValues""",
-                    """        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            val root = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: return false
-            val directory = File(root, "Music").apply { mkdirs() }
-            return try { backupFile.copyTo(File(directory, fileName), overwrite = false); true }
-            catch (error: Exception) { Logger.e(TAG, "Cannot save music backup: ${error.message}"); false }
-        }
-        return try {
-            val contentValues"""
-                )
-                text = text.replace(
-                    """    private fun cleanupOldBackups(maxFiles: Int) {
-        try {""",
-                    """    private fun cleanupOldBackups(maxFiles: Int) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            val root = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: return
-            File(root, "Music").listFiles { file -> file.name.startsWith("glyphix_music_backup_") && file.extension == "zip" }
-                ?.sortedByDescending { it.lastModified() }?.drop(maxFiles.coerceAtLeast(1))?.forEach { it.delete() }
-            return
-        }
-        try {"""
-                )
-                text = text.replace('context.contentResolver.openOutputStream(outputUri)?.use', 'requireNotNull(context.contentResolver.openOutputStream(outputUri)).use')
+                # An already-enqueued worker must not export raw credential-bearing stores after an upgrade.
+                text = """package com.maxrave.simpmusic.service.backup
+
+import android.content.Context
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+
+class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = Result.success()
+}
+"""
+            elif original.name == 'AutoBackupScheduler.kt':
+                # Cancel existing work; never delete existing user backup files.
+                text = """package com.maxrave.simpmusic.service.backup
+
+import android.content.Context
+import androidx.work.WorkManager
+import com.maxrave.domain.manager.DataStoreManager
+
+class AutoBackupScheduler(
+    private val context: Context,
+    private val dataStoreManager: DataStoreManager,
+) {
+    suspend fun observeAndSchedule() {
+        val workManager = WorkManager.getInstance(context)
+        workManager.cancelUniqueWork(WORK_NAME)
+        workManager.cancelAllWorkByTag(WORK_TAG)
+        dataStoreManager.setAutoBackupEnabled(false)
+    }
+    companion object {
+        const val WORK_NAME = "AutoBackupWorker"
+        const val WORK_TAG = "auto_backup"
+    }
+}
+"""
             (java / original.name).write_text('// Adapted from pinned SimpMusic Android source; see upstream.lock.json and GPL notices.\n' + text)
             refs.update(re.findall(r'(?<![\w.])R\.([a-z_]+)\.([A-Za-z0-9_]+)', text))
+
+    disable_raw_simp_backups(source)
 
     upstream_res = upstream / 'res'
     host_res = host / 'app/src/main/res'
@@ -114,3 +124,44 @@ def prepare_android_extras(source: Path, host: Path):
     ET.indent(bundled_values)
     ET.ElementTree(bundled_values).write(target, encoding='unicode', xml_declaration=True)
     return len(list(java.glob('*.kt'))), len(done)
+
+
+def disable_raw_simp_backups(source: Path):
+    """Disable full database/DataStore export/import in this integrated app only."""
+    message = "Full music backup and restore are disabled until credential-safe backups are available."
+    native = source / 'composeApp/src/androidMain/kotlin/com/maxrave/simpmusic/viewModel/SettingsViewModel.android.kt'
+    text = native.read_text()
+    for function, next_marker in (
+        ('actual suspend fun restoreNative(', 'private fun backupFolder('),
+        ('actual suspend fun backupNative(', 'actual fun getPackageName()'),
+    ):
+        start = text.index(function)
+        signature_end = text.index(') {', start) + len(') {')
+        end = text.index(next_marker, signature_end)
+        text = text[:signature_end] + '\n    throw IllegalStateException("' + message + '")\n}\n\n' + text[end:]
+    native.write_text(text)
+
+    # Keep ordinary playlist imports available, but remove raw backup/restore and auto-export controls.
+    screen = source / 'composeApp/src/commonMain/kotlin/com/maxrave/simpmusic/ui/screen/home/SettingScreen.kt'
+    text = screen.read_text()
+    start = text.index('        item(key = "backup") {')
+    end = text.index('        item(key = "about_us") {', start)
+    old = text[start:end]
+    assert 'backupLauncher.launch()' in old and 'restoreLauncher.launch()' in old and 'importLauncher.launch()' in old
+    text = text[:start] + """        item(key = "backup") {
+            SettingGroup(title = stringResource(Res.string.backup)) {
+                Text(
+                    "Full music backup and restore are disabled until credential-safe backups are available. Existing backup files are unchanged.",
+                    style = typo().bodySmall,
+                )
+                SettingItem(
+                    title = stringResource(Res.string.import_data),
+                    subtitle = stringResource(Res.string.import_playlists_from_other_apps),
+                    onClick = {
+                        coroutineScope.launch { importLauncher.launch() }
+                    },
+                )
+            }
+        }
+""" + text[end:]
+    screen.write_text(text)

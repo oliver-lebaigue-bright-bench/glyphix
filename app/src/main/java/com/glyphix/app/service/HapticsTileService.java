@@ -16,6 +16,21 @@ public class HapticsTileService extends TileService {
     @Override public void onStartListening() { super.onStartListening(); refresh(); }
     @Override public void onClick() {
         super.onClick();
+        if (!com.glyphix.app.logic.terms.TermsStore.hasAccepted(this)) {
+            refresh(false);
+            unlockAndRun(() -> {
+                Intent i = new Intent(this, com.glyphix.app.ui.MainActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                PendingIntent open = PendingIntent.getActivity(this, 104, i,
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    startActivityAndCollapse(open);
+                } else {
+                    startLegacyActivityAndCollapse(i);
+                }
+            });
+            return;
+        }
         boolean running = AudioCaptureService.isRunning();
         boolean currentHaptics = AudioCaptureService.isHapticEnabledGlobal(this);
         boolean newState = !currentHaptics;
@@ -64,7 +79,7 @@ public class HapticsTileService extends TileService {
     }
     
     private void refresh() {
-        refresh(AudioCaptureService.isHapticEnabledGlobal(this));
+        refresh(com.glyphix.app.logic.terms.TermsStore.hasAccepted(this) && AudioCaptureService.isHapticEnabledGlobal(this));
     }
 
     private void refresh(boolean hapticsEnabled) {

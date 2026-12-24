@@ -10,3 +10,5 @@ java com.sun.tools.javac.Main -d "$output" \
   tests/simpmusic/MusicSessionPolicyTest.java
 java -cp "$output" PcmDecoderTest
 java -cp "$output" MusicSessionPolicyTest
+
+python3 tests/simpmusic/backup_policy_test.py

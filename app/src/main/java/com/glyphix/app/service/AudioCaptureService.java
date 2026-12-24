@@ -12,6 +12,7 @@ import com.glyphix.app.logic.BeatDetectionHapticEngine;
 import com.glyphix.app.logic.GlobalStatsRepository;
 import com.glyphix.app.logic.FlashlightEngine;
 import com.glyphix.app.logic.safety.TorchSessionConsent;
+import com.glyphix.app.logic.safety.TorchFrameWatchdog;
 import com.glyphix.app.logic.BeatDetector;
 import com.glyphix.app.logic.AutoPresetEngine;
 import com.glyphix.app.ui.MainActivity;
@@ -92,10 +93,14 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Iterator;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import kotlinx.coroutines.flow.MutableStateFlow;
@@ -416,6 +421,14 @@ public class AudioCaptureService extends Service {
     private volatile float mHapticBeatGamma = 8.0f;
 
     private volatile boolean mFlashlightEnabled = false;
+    private final Object mTorchOutputLock = new Object();
+    private final TorchFrameWatchdog mTorchWatchdog = new TorchFrameWatchdog();
+    private final ScheduledExecutorService mTorchWatchdogExecutor = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread thread = new Thread(r, "Glyphix-Torch-Watchdog");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private ScheduledFuture<?> mTorchWatchdogTask;
     private volatile TorchMode mFlashlightMode = TorchMode.AMPLITUDE;
     private volatile float mFlashlightMinHz = 60;
     private volatile float mFlashlightMaxHz = 250;
@@ -538,7 +551,11 @@ public class AudioCaptureService extends Service {
                             && now - mLastSmartSetupMs > 5000
                             && ActivityCompat.checkSelfPermission(AudioCaptureService.this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                         mLastSmartSetupMs = now;
-                        mWorkerHandler.post(() -> { if (mCapturing && mCaptureSource == CaptureSource.SMART) setupVisualizerCapture(); });
+                        final int generation = mMusicGeneration.get();
+                        mWorkerHandler.post(() -> {
+                            if (mCapturing && mCaptureSource == CaptureSource.SMART && generation == mMusicGeneration.get())
+                                setupVisualizerCapture(generation);
+                        });
                     }
                     // Only toggle Visualizer enabled state on actual mode transitions (never 60x/sec on UI thread!)
                     if (mVisualizer != null && (mLastSmartDbPlayback == null || mLastSmartDbPlayback != isDbPlayback)) {
@@ -614,9 +631,16 @@ public class AudioCaptureService extends Service {
 
     private AudioDeviceManager mAudioDeviceManager;
 
+    private boolean termsRuntimeInitialized;
+
     @Override
     public void onCreate() {
         super.onCreate();
+        if (!com.glyphix.app.logic.terms.TermsStore.hasAccepted(this)) {
+            stopSelf();
+            return;
+        }
+        termsRuntimeInitialized = true;
         sInstance = this;
         mSmartSource = new com.glyphix.app.logic.smartcapture.SmartSourceSession(this, magnitudes -> {
             mRenderingSmartFrame = true;
@@ -690,10 +714,17 @@ public class AudioCaptureService extends Service {
     }
 
     @Override
-    public IBinder onBind(Intent intent) { return mBinder; }
+    public IBinder onBind(Intent intent) {
+        return termsRuntimeInitialized && com.glyphix.app.logic.terms.TermsStore.hasAccepted(this) ? mBinder : null;
+    }
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (!termsRuntimeInitialized || !com.glyphix.app.logic.terms.TermsStore.hasAccepted(this)) {
+            if (termsRuntimeInitialized) stopCapture();
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         try {
             if (Build.VERSION.SDK_INT >= 34) {
                 startForeground(NOTIF_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
@@ -702,7 +733,14 @@ public class AudioCaptureService extends Service {
             } else {
                 startForeground(NOTIF_ID, buildNotification());
             }
-        } catch (Throwable ignored) {}
+        } catch (RuntimeException error) {
+            // A failed foreground promotion must not leave a running capture or sticky restart.
+            Log.w(TAG, "Capture foreground service could not start", error);
+            stopCapture();
+            stopSelf(startId);
+            showToast("Could not start the audio service. Check permissions and try again.");
+            return START_NOT_STICKY;
+        }
 
         if (intent != null) {
             String action = intent.getAction();
@@ -755,7 +793,13 @@ public class AudioCaptureService extends Service {
 
     @Override
     public void onDestroy() {
+        if (!termsRuntimeInitialized) {
+            mTorchWatchdogExecutor.shutdownNow();
+            super.onDestroy();
+            return;
+        }
         sInstance = null; stopCapture(); clearGlyphSession();
+        mTorchWatchdogExecutor.shutdownNow();
         if (mGM != null) mGM.unInit(); if (mGMM != null) mGMM.unInit();
         if (mAudioManager != null) mAudioManager.unregisterAudioDeviceCallback(mAudioDeviceCallback);
         if (mWorkerThread != null) mWorkerThread.quitSafely();
@@ -919,7 +963,8 @@ public class AudioCaptureService extends Service {
     }
 
     public void setStrobeEnabled(boolean enabled) {
-        if (mGlyphRenderer != null) mGlyphRenderer.setStrobeEnabled(enabled);
+        // Keep this compatibility endpoint fail-closed, even for an old persisted caller.
+        if (mGlyphRenderer != null) mGlyphRenderer.setStrobeEnabled(false);
     }
 
     public void setDisableGlyphsWhenSilent(boolean enabled) {
@@ -1097,13 +1142,94 @@ public class AudioCaptureService extends Service {
     }
 
     public void setFlashlightEnabled(boolean enabled) {
-        mFlashlightEnabled = enabled && hasFlashlight(this) && TorchSessionConsent.isAllowed();
-        if (!mFlashlightEnabled) {
-            TorchSessionConsent.revoke();
-            if (mFlashlightEngine != null) mFlashlightEngine.stopFlashlight();
+        synchronized (mTorchOutputLock) {
+            if (enabled && termsRuntimeInitialized && com.glyphix.app.logic.terms.TermsStore.hasAccepted(this)
+                    && hasFlashlight(this) && TorchSessionConsent.isAllowed()) {
+                mFlashlightEnabled = true;
+                if (mCapturing) armTorchWatchdogLocked();
+            } else {
+                disableTorchLocked();
+            }
         }
+        publishTorchState();
+    }
+
+    private void publishTorchState() {
         requestWidgetRefresh();
         refreshNotification();
+    }
+
+    // Only call these Locked helpers while holding mTorchOutputLock; never acquire mCaptureLock here.
+    private void cancelTorchWatchdogLocked() {
+        mTorchWatchdog.reset();
+        if (mTorchWatchdogTask != null) {
+            mTorchWatchdogTask.cancel(false);
+            mTorchWatchdogTask = null;
+        }
+    }
+
+    private void disableTorchLocked() {
+        mFlashlightEnabled = false;
+        TorchSessionConsent.revoke();
+        cancelTorchWatchdogLocked();
+        if (mFlashlightEngine != null) mFlashlightEngine.stopFlashlight();
+    }
+
+    private void armTorchWatchdogLocked() {
+        if (!mTorchWatchdog.armIfIdle(SystemClock.elapsedRealtime())) {
+            disableTorchLocked();
+            return;
+        }
+        if (mTorchWatchdogTask == null || mTorchWatchdogTask.isDone()) {
+            try {
+                mTorchWatchdogTask = mTorchWatchdogExecutor.scheduleWithFixedDelay(
+                        this::checkTorchWatchdog, TorchFrameWatchdog.CHECK_INTERVAL_MS,
+                        TorchFrameWatchdog.CHECK_INTERVAL_MS, TimeUnit.MILLISECONDS);
+            } catch (RuntimeException error) {
+                // Never arm hardware unless an independent expiry check is scheduled.
+                disableTorchLocked();
+            }
+        }
+    }
+
+    private void checkTorchWatchdog() {
+        boolean stopped = false;
+        synchronized (mTorchOutputLock) {
+            if (mFlashlightEnabled && (!mCapturing || !TorchSessionConsent.isAllowed()
+                    || !mTorchWatchdog.isArmed() || mTorchWatchdog.shouldStop(SystemClock.elapsedRealtime()))) {
+                disableTorchLocked();
+                stopped = true;
+            }
+        }
+        if (stopped) publishTorchState();
+    }
+
+    private void applyTorchFrame(PendingFrame frame) {
+        boolean stopped = false;
+        synchronized (mTorchOutputLock) {
+            if (!mCapturing || !mFlashlightEnabled) return;
+            if (frame.configVersion != mPresetConfigVersion.get()) return; // Cannot extend a torch deadline.
+            if (!TorchSessionConsent.isAllowed() || mFlashlightEngine == null
+                    || !mTorchWatchdog.acceptFrame(frame.dueAtMs, SystemClock.elapsedRealtime())) {
+                disableTorchLocked();
+                stopped = true;
+            } else {
+                try {
+                    mFlashlightEngine.performFlashlightFeedback(frame.flashlightPeak, frame.config, mLatestMagnitudes,
+                            mFlashlightRange != null ? mFlashlightRange.logBinLo : 0,
+                            mFlashlightRange != null ? mFlashlightRange.logBinHi : 0);
+                } catch (RuntimeException error) {
+                    Log.w(TAG, "Torch visual frame failed; stopping output", error);
+                    TorchSessionConsent.revoke();
+                }
+                // Failed hardware requests revoke consent in the engine.
+                if (!TorchSessionConsent.isAllowed()) {
+                    disableTorchLocked();
+                    stopped = true;
+                }
+            }
+        }
+        if (stopped) publishTorchState();
     }
 
     public void setFlashlightFreqRange(float minHz, float maxHz) {
@@ -1158,21 +1284,33 @@ public class AudioCaptureService extends Service {
     public void startNetworkCapture() { startCaptureInternal(CaptureSource.NETWORK, 0, null); }
 
     private void startCaptureInternal(CaptureSource source, int resultCode, Intent data) {
+        if (!termsRuntimeInitialized || !com.glyphix.app.logic.terms.TermsStore.hasAccepted(this)) return;
         mCaptureSource = source;
         MediaProjectionManager projectionManager = null;
         if (source == CaptureSource.INTERNAL) projectionManager = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
         synchronized (mCaptureLock) {
             stopCaptureLocked();
+            if ((source == CaptureSource.INTERNAL || source == CaptureSource.MIC)
+                    && ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                abortCaptureStartLocked("Microphone/audio permission is required for this source.");
+                return;
+            }
             try {
                 if (source == CaptureSource.INTERNAL) {
-                    if (projectionManager == null) return;
+                    if (projectionManager == null || data == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                        abortCaptureStartLocked("Playback capture requires a fresh system consent on Android 10 or later.");
+                        return;
+                    }
                     if (Build.VERSION.SDK_INT >= 29) {
                         startForeground(NOTIF_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
                     } else {
                         startForeground(NOTIF_ID, buildNotification());
                     }
                     mProjection = projectionManager.getMediaProjection(resultCode, data);
-                    if (mProjection == null) { stopForeground(STOP_FOREGROUND_REMOVE); setRunning(false); return; }
+                    if (mProjection == null) {
+                        abortCaptureStartLocked("Playback capture permission was not granted.");
+                        return;
+                    }
                     mProjection.registerCallback(mProjectionCallback, mWorkerHandler);
                 } else if (source == CaptureSource.MIC) {
                     if (Build.VERSION.SDK_INT >= 29 && ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
@@ -1194,19 +1332,25 @@ public class AudioCaptureService extends Service {
                     }
                 }
             } catch (Throwable fgsError) {
-                Log.w(TAG, "startForeground fallback", fgsError);
-                try {
-                    startForeground(NOTIF_ID, buildNotification());
-                } catch (Throwable ignored) {}
+                // Do not continue with capture after the required foreground service was rejected.
+                Log.w(TAG, "Foreground capture could not start", fgsError);
+                abortCaptureStartLocked("Android did not allow this foreground capture. Start it again from Glyphix.");
+                return;
             }
 
             mCapturing = true; setRunning(true); updateOverlayVisibility(); mCaptureStartTimeMs = SystemClock.elapsedRealtime();
+            synchronized (mTorchOutputLock) {
+                if (mFlashlightEnabled && TorchSessionConsent.isAllowed()) armTorchWatchdogLocked();
+            }
+            final int captureGeneration = mMusicGeneration.get();
             ensureCaptureExecutor();
             mCaptureExecutor.execute(() -> {
                 Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
                 SystemClock.sleep(PROJECTION_SETTLE_DELAY_MS);
                 AudioRecord localRecord = null;
+                boolean attachedRecord = false;
                 try {
+                    if (!mCapturing || captureGeneration != mMusicGeneration.get()) return;
                     mCurrentSampleRate = (source == CaptureSource.MIC) ? SAMPLE_RATE : 48000;
                     int captureSampleRate = mCurrentSampleRate;
                     ensureVisualizerConfigLoaded();
@@ -1245,7 +1389,7 @@ public class AudioCaptureService extends Service {
                         }
                     } else if (source == CaptureSource.SIMPMUSIC) {
                         // Publish readiness on the same worker that drains decoded PCM.
-                        final int generation = mMusicGeneration.get();
+                        final int generation = captureGeneration;
                         mWorkerHandler.post(() -> {
                             if (mCapturing && (mCaptureSource == CaptureSource.SIMPMUSIC || mCaptureSource == CaptureSource.SMART)
                                     && generation == mMusicGeneration.get()) mIntegratedMusicReady = true;
@@ -1253,19 +1397,20 @@ public class AudioCaptureService extends Service {
                         return;
                     } else if (source == CaptureSource.SMART) {
                         // Enable BOTH direct built-in music PCM AND system Visualizer fallback for Smart Source.
-                        final int generation = mMusicGeneration.get();
+                        final int generation = captureGeneration;
                         mWorkerHandler.post(() -> {
                             if (mCapturing && mCaptureSource == CaptureSource.SMART
                                     && generation == mMusicGeneration.get()) mIntegratedMusicReady = true;
                         });
                         mLastSmartDbPlayback = null;
-                        setupVisualizerCapture();
+                        setupVisualizerCapture(captureGeneration);
                         return;
                     } else if (source == CaptureSource.VIZUALIZER || source == CaptureSource.SPOTIFY) {
-                        setupVisualizerCapture();
+                        if (!setupVisualizerCapture(captureGeneration)) failCapture(captureGeneration, "The selected visual capture could not start.");
                         return;
                     } else if (source == CaptureSource.NETWORK) {
-                        setupNetworkCapture();
+                        setupNetworkCapture(captureGeneration);
+                        failCapture(captureGeneration, "The network capture ended. Start a new session to reconnect.");
                         return;
                     } else if (ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                         try {
@@ -1281,31 +1426,63 @@ public class AudioCaptureService extends Service {
                     
                     if (localRecord != null) {
                         if (localRecord.getState() == AudioRecord.STATE_INITIALIZED) {
-                            synchronized (mCaptureLock) { if (!mCapturing) { localRecord.release(); return; } mAudioRecord = localRecord; }
+                            synchronized (mCaptureLock) {
+                                if (!mCapturing || captureGeneration != mMusicGeneration.get()) {
+                                    localRecord.release(); localRecord = null; return;
+                                }
+                                mAudioRecord = localRecord;
+                                attachedRecord = true;
+                            }
                             localRecord.startRecording();
                             if (localRecord.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) {
                                 Log.d(TAG, "AudioRecord started recording successfully");
-                                runCaptureLoop(localRecord);
+                                runCaptureLoop(localRecord, captureGeneration);
+                                failCapture(captureGeneration, "Audio capture ended. Start a new session.");
                             } else {
-                                Log.e(TAG, "AudioRecord failed to start recording (RecordingState: " + localRecord.getRecordingState() + ")");
+                                failCapture(captureGeneration, "Audio recording could not start.");
                             }
                         } else {
-                            Log.e(TAG, "AudioRecord failed to initialize (State: " + localRecord.getState() + ")");
+                            failCapture(captureGeneration, "The audio device could not be initialized.");
                         }
                     } else {
-                        Log.e(TAG, "Failed to create AudioRecord instance");
+                        failCapture(captureGeneration, "The audio source could not be opened.");
                     }
-                } catch (Exception e) { Log.e(TAG, "Capture failed", e); stopSelf(); }
-                finally { synchronized (mCaptureLock) { releaseAudioRecord(); } }
+                } catch (Exception e) {
+                    Log.e(TAG, "Capture failed", e);
+                    failCapture(captureGeneration, "Capture failed. Check source and permissions.");
+                } finally {
+                    synchronized (mCaptureLock) {
+                        // An old worker must never release the new capture's record/socket.
+                        if (localRecord != null && mAudioRecord == localRecord) releaseAudioRecord();
+                        else if (localRecord != null && !attachedRecord) {
+                            try { localRecord.release(); } catch (RuntimeException ignored) {}
+                        }
+                    }
+                }
             });
         }
         refreshNotification();
     }
 
+    private void abortCaptureStartLocked(String message) {
+        synchronized (mTorchOutputLock) { disableTorchLocked(); }
+        stopCaptureLocked();
+        showToast(message);
+        requestWidgetRefresh();
+    }
+
+    private void failCapture(int generation, String message) {
+        synchronized (mCaptureLock) {
+            if (generation != mMusicGeneration.get() || !mCapturing) return;
+            stopCaptureLocked(); // owner checked; never stop a newer generation
+        }
+        showToast(message);
+        requestWidgetRefresh();
+    }
+
     public void stopCapture() {
         synchronized (mCaptureLock) {
-            TorchSessionConsent.revoke();
-            mFlashlightEnabled = false;
+            synchronized (mTorchOutputLock) { disableTorchLocked(); }
             stopCaptureLocked();
         }
         requestWidgetRefresh();
@@ -1313,11 +1490,15 @@ public class AudioCaptureService extends Service {
     private void stopCaptureLocked() {
         // A running session never carries its torch grant into a different capture or restart.
         // An explicit grant made while idle can still arm the initial capture.
-        if (mCapturing) {
-            TorchSessionConsent.revoke();
-            mFlashlightEnabled = false;
+        boolean wasCapturing = mCapturing;
+        mCapturing = false;
+        synchronized (mTorchOutputLock) {
+            if (wasCapturing) disableTorchLocked();
+            else {
+                cancelTorchWatchdogLocked();
+                if (mFlashlightEngine != null) mFlashlightEngine.stopFlashlight();
+            }
         }
-        if (mFlashlightEngine != null) mFlashlightEngine.stopFlashlight();
         mIntegratedMusicReady = false;
         mMusicGeneration.incrementAndGet();
         mMusicFrame.set(null);
@@ -1338,7 +1519,14 @@ public class AudioCaptureService extends Service {
         if (mPcStreamSocket != null) { try { mPcStreamSocket.close(); } catch (Exception ignored) {} mPcStreamSocket = null; }
         stopDiscoveryResponder();
     }
-    private void releaseProjection() { if (mProjection != null) { try { mProjection.stop(); } catch (Exception ignored) {} mProjection = null; } }
+    private void releaseProjection() {
+        MediaProjection projection = mProjection;
+        mProjection = null;
+        if (projection == null) return;
+        // A deliberate stop must not leave the old callback attached to a restarted session.
+        try { projection.unregisterCallback(mProjectionCallback); } catch (RuntimeException ignored) {}
+        try { projection.stop(); } catch (RuntimeException ignored) {}
+    }
     private void releaseVisualizer() { if (mVisualizer != null) { try { mVisualizer.release(); } catch (Exception ignored) {} mVisualizer = null; } synchronized (mVisualizerPendingFrames) { mVisualizerPendingFrames.clear(); } }
     private void ensureCaptureExecutor() { if (mCaptureExecutor == null || mCaptureExecutor.isShutdown()) mCaptureExecutor = Executors.newSingleThreadExecutor(); }
     private void syncStatsToGlobal() {
@@ -1438,6 +1626,10 @@ public class AudioCaptureService extends Service {
     }
 
     private int resolveHardwareChannelCount() {
+        // Never address the separate recording indicator on these devices.
+        if (mSelectedDevice == DeviceProfile.DEVICE_NP4A || mSelectedDevice == DeviceProfile.DEVICE_NP4B) {
+            return DeviceProfile.getLedCount(mSelectedDevice);
+        }
         if (mGlyphHardwareChannelCount > 0 && DeviceProfile.getMatrixWidth(mSelectedDevice) == 0) {
             return mGlyphHardwareChannelCount;
         }
@@ -1511,19 +1703,16 @@ public class AudioCaptureService extends Service {
                         mBeatDetectionEngine.performHapticFeedback(mLatestMagnitudes, mHapticRange);
                     }
                 }
-                if (mCapturing && mFlashlightEnabled && mFlashlightEngine != null) {
-                    if (TorchSessionConsent.isAllowed()) {
-                        mFlashlightEngine.performFlashlightFeedback(latestDueFrame.flashlightPeak, latestDueFrame.config, mLatestMagnitudes, mFlashlightRange != null ? mFlashlightRange.logBinLo : 0, mFlashlightRange != null ? mFlashlightRange.logBinHi : 0);
-                    }
-                    // A rejected hardware request revokes consent inside the engine.
-                    if (!TorchSessionConsent.isAllowed()) setFlashlightEnabled(false);
-                }
+                applyTorchFrame(latestDueFrame);
                 processFrame(latestDueFrame.uniqueMagnitudes, latestDueFrame.hapticPeak, latestDueFrame.config, latestDueFrame.configVersion);
             } catch (Exception e) { Log.e(TAG, "Error dispatching frame", e); }
         }
     }
-    private void setupVisualizerCapture() {
-        releaseVisualizer(); SystemClock.sleep(250);
+    private boolean setupVisualizerCapture(int generation) {
+        SystemClock.sleep(250);
+        synchronized (mCaptureLock) {
+        if (!mCapturing || generation != mMusicGeneration.get()) return false;
+        releaseVisualizer();
         try {
             mCurrentSampleRate = SAMPLE_RATE;
             ensureVisualizerConfigLoaded();
@@ -1535,23 +1724,32 @@ public class AudioCaptureService extends Service {
             if (ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 mVisualizer = new Visualizer(0);
                 int captureSize = Math.min(Visualizer.getCaptureSizeRange()[1], 1024);
-                mVisualizer.setCaptureSize(captureSize);
+                if (mVisualizer.setCaptureSize(captureSize) != Visualizer.SUCCESS)
+                    throw new IllegalStateException("Visualizer rejected capture size");
                 try {
                     mVisualizer.setScalingMode(Visualizer.SCALING_MODE_NORMALIZED);
                 } catch (Throwable ignored) {}
-                mVisualizer.setDataCaptureListener(new Visualizer.OnDataCaptureListener() {
-                    @Override public void onWaveFormDataCapture(Visualizer v, byte[] w, int sr) { processVisualizerWaveform(w, sr); }
+                if (mVisualizer.setDataCaptureListener(new Visualizer.OnDataCaptureListener() {
+                    @Override public void onWaveFormDataCapture(Visualizer v, byte[] w, int sr) {
+                        if (mCapturing && generation == mMusicGeneration.get()) processVisualizerWaveform(w, sr);
+                    }
                     @Override public void onFftDataCapture(Visualizer v, byte[] f, int sr) {}
-                }, Visualizer.getMaxCaptureRate(), true, false);
-                mVisualizer.setEnabled(true);
+                }, Visualizer.getMaxCaptureRate(), true, false) != Visualizer.SUCCESS)
+                    throw new IllegalStateException("Visualizer rejected capture listener");
+                if (mVisualizer.setEnabled(true) != Visualizer.SUCCESS)
+                    throw new IllegalStateException("Visualizer rejected enable");
                 mLastSmartDbPlayback = false;
                 Log.i(TAG, "Visualizer capture initialized successfully (captureSize=" + captureSize + ")");
+                return true;
             } else {
                 Log.w(TAG, "RECORD_AUDIO not granted for Visualizer(0), waiting for permission or in-app sync");
+                return false;
             }
         } catch (Throwable e) {
             Log.e(TAG, "Failed to start Visualizer capture safely handled", e);
             releaseVisualizer();
+            return false;
+        }
         }
     }
 
@@ -1615,15 +1813,21 @@ public class AudioCaptureService extends Service {
         return "Unknown";
     }
 
-    private void setupNetworkCapture() {
-        if (mNetworkSocket != null) { mNetworkSocket.close(); mNetworkSocket = null; }
+    private void setupNetworkCapture(int generation) {
+        if (!mCapturing || generation != mMusicGeneration.get()) return;
         sNetworkPacketsReceived.setValue(0);
         showToast("Network Thread Started");
         Log.i(TAG, "Starting Network Capture. Local IP displayed: " + getLocalIpAddress());
         try {
-            mNetworkSocket = new java.net.DatagramSocket(UDP_PORT);
-            mNetworkSocket.setReceiveBufferSize(256 * 1024);
-            mNetworkSocket.setSoTimeout(500); // 500ms timeout for responsiveness
+            final java.net.DatagramSocket captureSocket;
+            synchronized (mCaptureLock) {
+                if (!mCapturing || generation != mMusicGeneration.get()) return;
+                if (mNetworkSocket != null) mNetworkSocket.close();
+                captureSocket = new java.net.DatagramSocket(UDP_PORT);
+                mNetworkSocket = captureSocket;
+                captureSocket.setReceiveBufferSize(256 * 1024);
+                captureSocket.setSoTimeout(500); // 500ms timeout for responsiveness
+            }
             Log.i(TAG, "Network socket opened on port " + UDP_PORT);
             mCurrentSampleRate = 48000;
             ensureVisualizerConfigLoaded();
@@ -1640,16 +1844,16 @@ public class AudioCaptureService extends Service {
             
             startDiscoveryResponder();
 
-            while (mCapturing && mNetworkSocket != null) {
+            while (mCapturing && generation == mMusicGeneration.get() && !captureSocket.isClosed()) {
                 try {
                     java.net.DatagramPacket packet = new java.net.DatagramPacket(buffer, buffer.length);
                     
                     // Blocking receive for the first packet in a burst
-                    mNetworkSocket.receive(packet);
+                    captureSocket.receive(packet);
                     
                     // Burst processing: catch up if multiple packets are waiting
                     int burstCount = 0;
-                    while (true) {
+                    while (mCapturing && generation == mMusicGeneration.get() && !captureSocket.isClosed()) {
                         packetsReceived++;
                         sNetworkPacketsReceived.setValue(packetsReceived);
                         
@@ -1665,7 +1869,7 @@ public class AudioCaptureService extends Service {
                         }
                         
                         AudioProcessor.AudioFrameResult result = mAudioProcessor.processAudioFrame(pcm, samples, mVisualizerConfig, mHapticEnabled ? mHapticRange : null, mFlashlightEnabled ? mFlashlightRange : null, true);
-                        if (result != null) {
+                        if (result != null && mCapturing && generation == mMusicGeneration.get()) {
                             PendingFrame frame = new PendingFrame(result.uniqueMagnitudes, result.rawFFT, result.decayedFFT, result.hapticPeak, result.uiPeak, result.flashlightPeak, mVisualizerConfig, mPresetConfigVersion.get(), SystemClock.elapsedRealtime() + mLatencyCompensationMs);
                             synchronized(mVisualizerPendingFrames) { mVisualizerPendingFrames.addLast(frame); dispatchDueFrames(mVisualizerPendingFrames); }
                         }
@@ -1673,11 +1877,11 @@ public class AudioCaptureService extends Service {
                         // Try to get another packet immediately without blocking too much
                         if (burstCount++ < 10) { // Limit burst to prevent starvation
                             try {
-                                mNetworkSocket.setSoTimeout(1); // Near-instant check
-                                mNetworkSocket.receive(packet);
+                                captureSocket.setSoTimeout(1); // Near-instant check
+                                captureSocket.receive(packet);
                                 continue;
                             } catch (java.net.SocketTimeoutException ste) {
-                                mNetworkSocket.setSoTimeout(500); // Restore normal timeout
+                                captureSocket.setSoTimeout(500); // Restore normal timeout
                                 break;
                             }
                         } else {
@@ -1687,7 +1891,7 @@ public class AudioCaptureService extends Service {
                 } catch (java.net.SocketTimeoutException e) {
                     // Just check mCapturing and try again
                 } catch (Exception e) {
-                    if (mCapturing && mNetworkSocket != null && !mNetworkSocket.isClosed()) {
+                    if (mCapturing && generation == mMusicGeneration.get() && !captureSocket.isClosed()) {
                         Log.e(TAG, "Network capture loop error", e);
                         Thread.sleep(10); // Prevent tight error loop
                     } else {
@@ -1882,23 +2086,22 @@ public class AudioCaptureService extends Service {
         }
     }
 
-    private void runCaptureLoop(AudioRecord record) {
+    private void runCaptureLoop(AudioRecord record, int generation) {
         int hopSize = Math.round(record.getSampleRate() / (float) FPS); short[] hop = new short[hopSize];
         Log.d(TAG, "Entering capture loop with hopSize: " + hopSize);
-        while (mCapturing) {
+        while (mCapturing && generation == mMusicGeneration.get()) {
             int read = record.read(hop, 0, hopSize, AudioRecord.READ_BLOCKING);
             if (read < 0) {
                 Log.e(TAG, "AudioRecord.read() error: " + read);
-                if (read == AudioRecord.ERROR_INVALID_OPERATION || read == AudioRecord.ERROR_BAD_VALUE) {
-                    break;
-                }
-                continue;
+                break; // Any terminal read failure leaves outputs off; restart explicitly.
             }
             if (read == 0) continue;
+            if (!mCapturing || generation != mMusicGeneration.get()) break;
             
             sendPcmToPc(hop, read);
             AudioProcessor.AudioFrameResult result = mAudioProcessor.processAudioFrame(hop, read, mVisualizerConfig, mHapticEnabled ? mHapticRange : null, mFlashlightEnabled ? mFlashlightRange : null, true);
             if (result == null) continue;
+            if (!mCapturing || generation != mMusicGeneration.get()) break;
             PendingFrame frame = new PendingFrame(result.uniqueMagnitudes, result.rawFFT, result.decayedFFT, result.hapticPeak, result.uiPeak, result.flashlightPeak, mVisualizerConfig, mPresetConfigVersion.get(), SystemClock.elapsedRealtime() + mLatencyCompensationMs);
             synchronized(mVisualizerPendingFrames) { 
                 mVisualizerPendingFrames.addLast(frame); 
@@ -2354,7 +2557,7 @@ public class AudioCaptureService extends Service {
                 try {
                     String ver = new JSONObject(cached).optString("version", "");
                     if (!"1.0.0".equals(ver) && !ver.contains(".simple")) {
-                        return cached;
+                        return normalizeLegacyBarPresets(cached);
                     }
                     file.delete();
                 } catch (Exception ignored) {
@@ -2362,8 +2565,42 @@ public class AudioCaptureService extends Service {
                 }
             }
         }
-        try (InputStream is = context.getAssets().open("zones.config")) { return readFully(is); }
+        try (InputStream is = context.getAssets().open("zones.config")) { return normalizeLegacyBarPresets(readFully(is)); }
     }
+    /** Migrate cached and remote bar presets that previously included the recording indicator. */
+    private static String normalizeLegacyBarPresets(String text) {
+        try {
+            JSONObject root = new JSONObject(text);
+            Iterator<String> keys = root.keys();
+            boolean updated = false;
+            while (keys.hasNext()) {
+                String key = keys.next();
+                JSONObject preset = root.optJSONObject(key);
+                if (preset == null) continue;
+                String model = preset.optString("phone_model");
+                int count = "PHONE4A".equalsIgnoreCase(model) ? 6 : "PHONE4B".equalsIgnoreCase(model) ? 4 : 0;
+                JSONArray previous = preset.optJSONArray("zones");
+                if (count == 0 || previous == null || previous.length() <= count) continue;
+                JSONArray supported = new JSONArray();
+                for (int i = 0; i < count; i++) {
+                    JSONArray z = previous.optJSONArray(i);
+                    if (z == null) { supported.put(previous.get(i)); continue; }
+                    JSONArray copy = new JSONArray(z.toString());
+                    copy.put(2, "Zone " + (i + 1));
+                    if (i == count - 1 && key.endsWith("-red")) {
+                        copy = new JSONArray().put(60).put(120).put("Zone " + count + " (Bass)");
+                    }
+                    supported.put(copy);
+                }
+                preset.put("zones", supported);
+                if (key.endsWith("-red")) preset.put("preset_name", "Bass light");
+                preset.put("description", preset.optString("preset_name", "Spectrum") + " for the " + count + " supported Glyph Bar channels.");
+                updated = true;
+            }
+            return updated ? root.toString() : text;
+        } catch (JSONException ignored) { return text; }
+    }
+
     private static String readFully(InputStream is) throws IOException { ByteArrayOutputStream os = new ByteArrayOutputStream(); byte[] buf = new byte[4096]; int r; while ((r = is.read(buf)) != -1) os.write(buf, 0, r); return os.toString("UTF-8"); }
 
     private static List<String> getAllPresetKeys(JSONObject root) {

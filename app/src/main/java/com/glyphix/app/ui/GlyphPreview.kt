@@ -367,7 +367,7 @@ fun GlyphPreviewContent(
 
                     DeviceProfile.DEVICE_NP4A -> {
                         paths["p4a_bar"]?.let {
-                            drawPathAddressable(this, it, color, (0..6).toList(), vizState, baseOpacity, scale, glowPaint, vertical = true, specialColors = mapOf(6 to Color.Red))
+                            drawPathAddressable(this, it, color, (0..5).toList(), vizState, baseOpacity, scale, glowPaint, vertical = true)
                         }
                     }
 
@@ -377,7 +377,7 @@ fun GlyphPreviewContent(
                             drawPath(it, Color.White.copy(alpha = 0.15f), style = Stroke(width = 1f))
                         }
                         paths["p4b_bar"]?.let {
-                            drawPathAddressable(this, it, color, (0..4).toList(), vizState, baseOpacity, scale, glowPaint, vertical = true, specialColors = mapOf(4 to Color.Red))
+                            drawPathAddressable(this, it, color, (0..3).toList(), vizState, baseOpacity, scale, glowPaint, vertical = true)
                         }
                     }
 

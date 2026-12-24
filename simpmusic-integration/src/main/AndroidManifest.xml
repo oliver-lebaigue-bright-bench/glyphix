@@ -29,7 +29,7 @@
       <action android:name="android.intent.action.MEDIA_BUTTON" />
     </intent>
   </queries>
-  <application android:enableOnBackInvokedCallback="true" android:icon="@mipmap/ic_launcher" android:label="@string/app_name" android:roundIcon="@mipmap/ic_launcher_round" android:supportsRtl="true" android:theme="@style/Theme.Glyphix" tools:ignore="UnusedAttribute" android:name="com.glyphix.app.music.GlyphixMusicApplication" tools:replace="android:name">
+  <application android:enableOnBackInvokedCallback="true" android:icon="@mipmap/ic_launcher" android:label="@string/app_name" android:roundIcon="@mipmap/ic_launcher_round" android:supportsRtl="true" android:theme="@style/Theme.Glyphix" tools:ignore="UnusedAttribute" android:name="com.glyphix.app.music.GlyphixMusicApplication" android:allowBackup="false" android:fullBackupContent="@xml/glyphix_backup_rules" android:dataExtractionRules="@xml/glyphix_data_extraction_rules" tools:replace="android:name,android:allowBackup,android:fullBackupContent,android:dataExtractionRules">
     <meta-data android:name="io.sentry.auto-init" android:value="false" />
     <meta-data android:name="NothingKey" android:value="4fce0591-cbd9-4b1d-9cd0-646a2d2aecea" />
     <activity android:name=".ui.MainActivity" android:exported="true" android:launchMode="singleTop" android:windowSoftInputMode="adjustResize">
@@ -142,7 +142,7 @@
       <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/provider_paths" />
     </provider>
     <meta-data android:name="androidx.car.app.TintableAttributionIcon" android:resource="@drawable/ic_notif_monochrome" />
-    <service android:name="com.maxrave.media3.service.SimpleMediaService" android:exported="true" android:foregroundServiceType="mediaPlayback" android:stopWithTask="false" tools:ignore="ExportedService">
+    <service android:name="com.maxrave.media3.service.SimpleMediaService" android:enabled="false" android:exported="true" android:foregroundServiceType="mediaPlayback" android:stopWithTask="false" tools:ignore="ExportedService">
       <intent-filter>
         <action android:name="androidx.media3.session.MediaSessionService" />
         <action android:name="androidx.media3.session.MediaLibraryService" />
@@ -150,44 +150,51 @@
         <action android:name="android.intent.action.MEDIA_BUTTON" />
       </intent-filter>
     </service>
-    <service android:name="com.maxrave.media3.service.download.MusicDownloadService" android:exported="false" android:foregroundServiceType="dataSync">
+    <service android:name="com.maxrave.media3.service.download.MusicDownloadService" android:enabled="false" android:exported="false" android:foregroundServiceType="dataSync">
       <intent-filter>
         <action android:name="androidx.media3.exoplayer.downloadService.action.RESTART" />
         <category android:name="android.intent.category.DEFAULT" />
       </intent-filter>
     </service>
-    <receiver android:name="androidx.media3.session.MediaButtonReceiver" android:exported="true">
+    <receiver android:name="androidx.media3.session.MediaButtonReceiver" android:enabled="false" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.MEDIA_BUTTON" />
       </intent-filter>
     </receiver>
     <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
     <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="8" />
-    <service android:name="com.maxrave.media3.carapp.SimpMusicCarAppService" android:exported="true" tools:ignore="ExportedService">
+    <service android:name="com.maxrave.media3.carapp.SimpMusicCarAppService" android:enabled="false" android:exported="true" tools:ignore="ExportedService">
       <intent-filter>
         <action android:name="androidx.car.app.CarAppService" />
         <action android:name="androidx.car.app.media.action.SHOW_MEDIA_PLAYBACK" />
         <category android:name="androidx.car.app.category.MEDIA" />
       </intent-filter>
     </service>
-    <receiver android:name="com.maxrave.simpmusic.ui.widget.TurntableWidgetReceiver" android:label="@string/widget_turntable_label" android:exported="true">
+    <receiver android:name="com.maxrave.simpmusic.ui.widget.TurntableWidgetReceiver" android:enabled="false" android:label="@string/widget_turntable_label" android:exported="true">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/turntable_widget_info" />
     </receiver>
-    <receiver android:name="com.maxrave.simpmusic.ui.widget.PlaylistsWidgetReceiver" android:label="@string/widget_playlists_label" android:exported="true">
+    <receiver android:name="com.maxrave.simpmusic.ui.widget.PlaylistsWidgetReceiver" android:enabled="false" android:label="@string/widget_playlists_label" android:exported="true">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/playlists_widget_info" />
     </receiver>
-    <receiver android:name="com.maxrave.simpmusic.ui.widget.ListeningInsightsWidgetReceiver" android:label="@string/widget_insights_label" android:exported="true">
+    <receiver android:name="com.maxrave.simpmusic.ui.widget.ListeningInsightsWidgetReceiver" android:enabled="false" android:label="@string/widget_insights_label" android:exported="true">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/insights_widget_info" />
     </receiver>
+    <!-- Merged upstream endpoints are enabled only by Glyphix after terms are acknowledged. -->
+    <service android:name="moe.rukamori.archivetune.playback.MusicService" android:enabled="false" />
+    <service android:name="moe.rukamori.archivetune.playback.ExoDownloadService" android:enabled="false" />
+    <service android:name="moe.rukamori.archivetune.musicrecognition.BackgroundMusicRecognitionService" android:enabled="false" />
+    <activity android:name="moe.rukamori.archivetune.musicrecognition.MusicRecognitionTileActionActivity" android:enabled="false" />
+    <activity android:name="moe.rukamori.archivetune.ui.screens.settings.PoTokenExtractionActivity" android:enabled="false" />
+    <activity android:name="moe.rukamori.archivetune.discord.DiscordOAuthCallbackActivity" android:enabled="false" />
   </application>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />

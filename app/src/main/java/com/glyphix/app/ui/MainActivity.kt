@@ -31,12 +31,15 @@ import androidx.activity.viewModels
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -52,6 +55,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.glyphix.app.R
+import com.glyphix.app.logic.terms.TermsApplicationStartup
+import com.glyphix.app.logic.terms.TermsStore
 import com.glyphix.app.model.DeviceProfile
 import com.glyphix.app.service.AudioCaptureService
 import com.glyphix.app.service.GlyphNotificationListener
@@ -87,6 +92,8 @@ class MainActivity : ComponentActivity() {
 
     private var service: AudioCaptureService? = null
     private var bound = false
+    private var startedAfterTerms = false
+    private var serviceBindingRequested = false
     private var pendingResultCode = 0
     private var pendingData: Intent? = null
     private var hasPendingToken = false
@@ -113,6 +120,7 @@ class MainActivity : ComponentActivity() {
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            if (!startedAfterTerms || !TermsStore.hasAccepted(this@MainActivity)) return
             val localBinder = binder as AudioCaptureService.LocalBinder
             service = localBinder.service
             serviceStatic = service
@@ -154,12 +162,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private val projectionLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (!TermsStore.hasAccepted(this)) return@registerForActivityResult
         if (result.resultCode == RESULT_OK && result.data != null) {
             deliverProjectionToken(result.resultCode, result.data!!)
         }
     }
 
     private val audioPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted ->
+        if (!TermsStore.hasAccepted(this)) return@registerForActivityResult
         val source = viewModel.captureSource.value
         if (isGranted) {
             toggleVisualizer()
@@ -172,6 +182,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val overlayPermissionLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (!TermsStore.hasAccepted(this)) return@registerForActivityResult
         if (Settings.canDrawOverlays(this)) {
             viewModel.setOverlayEnabled(true)
         } else {
@@ -180,6 +191,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val googleSignInLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (!TermsStore.hasAccepted(this)) return@registerForActivityResult
         val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
         try {
             val account = task.getResult(com.google.android.gms.common.api.ApiException::class.java)
@@ -277,13 +289,47 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         )
 
+        // Do not create the ViewModel, bind capture, attach music, or handle incoming
+        // deep links before the current local terms and safety acknowledgement.
+        if (!TermsStore.hasAccepted(this)) {
+            setIntent(Intent(this, MainActivity::class.java))
+            // A previous app version could have left a started service.
+            stopService(Intent(this, AudioCaptureService::class.java))
+            setContent {
+                val colors = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()
+                MaterialTheme(colorScheme = colors) {
+                    TermsScreen(
+                        onAccept = { terms, warning ->
+                            val saved = TermsStore.accept(this, terms, warning)
+                            if (saved) {
+                                // Start normally on a clean intent, never replay a pre-accept action.
+                                setIntent(Intent(this, MainActivity::class.java))
+                                recreate()
+                            }
+                            saved
+                        },
+                        onDecline = {
+                            stopService(Intent(this, AudioCaptureService::class.java))
+                            finishAndRemoveTask()
+                        }
+                    )
+                }
+            }
+            return
+        }
+
+        // The native music runtime is optional and its active setup can be
+        // deferred until explicit acceptance; standalone builds need no hook.
+        (application as? TermsApplicationStartup)?.initializeAfterTerms()
+        startedAfterTerms = true
+
         try {
             FirebaseDatabase.getInstance().setPersistenceEnabled(true)
         } catch (_: Exception) {}
 
         com.glyphix.app.music.MusicIntegration.feature?.attach(this) { viewModel.selectTab(Tab.Music) }
         val intent = Intent(this, AudioCaptureService::class.java)
-        bindService(intent, serviceConnection, BIND_AUTO_CREATE)
+        serviceBindingRequested = bindService(intent, serviceConnection, BIND_AUTO_CREATE)
 
         audioManager.registerAudioDeviceCallback(audioDeviceCallback, mainHandler)
 
@@ -416,7 +462,12 @@ class MainActivity : ComponentActivity() {
             s.stopVisualizer()
         } else {
             val intent = Intent(this, AudioCaptureService::class.java)
-            startForegroundService(intent)
+            try {
+                startForegroundService(intent)
+            } catch (_: RuntimeException) {
+                Toast.makeText(this, "Could not start the audio service. Check permissions and try again.", Toast.LENGTH_SHORT).show()
+                return
+            }
 
             val source = viewModel.captureSource.value
             if (source == AudioCaptureService.CaptureSource.SIMPMUSIC) {
@@ -596,9 +647,13 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (!startedAfterTerms) {
+            super.onDestroy()
+            return
+        }
         com.glyphix.app.music.MusicIntegration.feature?.detach(this)
         super.onDestroy()
-        unbindService(serviceConnection)
+        if (serviceBindingRequested) unbindService(serviceConnection)
         audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)
         musicThemeHandler.onDestroy()
         val mediaSessionManager = getSystemService(MEDIA_SESSION_SERVICE) as MediaSessionManager
@@ -613,6 +668,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (!startedAfterTerms || !TermsStore.hasAccepted(this)) {
+            setIntent(Intent(this, MainActivity::class.java))
+            return
+        }
         setIntent(intent)
         com.glyphix.app.music.MusicIntegration.feature?.onIntent(intent)
         intent.data?.let { uri ->

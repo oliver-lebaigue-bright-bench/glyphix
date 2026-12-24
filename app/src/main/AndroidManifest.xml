@@ -40,6 +40,10 @@
 
     <application
         android:name=".GlyphixStandaloneApplication"
+        android:allowBackup="false"
+        android:fullBackupContent="@xml/glyphix_backup_rules"
+        android:dataExtractionRules="@xml/glyphix_data_extraction_rules"
+        tools:replace="android:allowBackup,android:fullBackupContent,android:dataExtractionRules"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"

@@ -61,3 +61,35 @@ authorization hash must not appear in logs.
 and deceptive URL fixtures. It covers exact origin checks, header bounds,
 duplicate/invalid values, filtering and navigation rejection. It runs with
 `bash tests/simpmusic/run.sh` after the pinned integrated source is prepared.
+
+## Christmas RC follow-up: OAuth, shared links and backup boundaries
+
+Spotify PKCE requires a fresh, cryptographically random state bound to the exact
+registered custom callback, code verifier and client ID. A matching callback is
+consumed with a persistent write before exchanging its code; duplicates,
+unsolicited, malformed or expired callbacks cannot replace the current login.
+A logout or newer attempt invalidates in-flight exchange/refresh results.
+Token responses and exceptions are not logged with credential or response-body
+data. The historical default identifier is retained only for an existing legacy
+session's refresh. For new login the maintainer must supply an authorized
+registered public client ID with the app's redirect URI supported by the
+provider. The application does not spoof browser identity or bypass provider
+validation; live Spotify sign-in is not certified.
+
+External music links in the exported Activity accept only bounded exact HTTPS
+YouTube domains and a valid 11-character video ID on supported paths. Invalid,
+opaque, deceptive and ambiguous URLs are ignored. Valid links open an explicit
+confirmation; no shared intent by itself starts media playback or lighting.
+
+Android cloud backup and device transfer exclude every application-private,
+shared preference and database domain for both standalone and integrated builds.
+The integrated native engines previously offered automatic raw preference/database
+archives and full manual backup/restore. Those paths are disabled until a scoped
+credential-safe format is audited. Old scheduled jobs are cancelled and the
+worker is inert if invoked again. Existing backup files are not deleted or opened;
+normal playlist imports remain available. Existing credentials stay in their
+local stores for already-signed-in users.
+
+Offline checks: `tests/startup/SpotifyOAuthPolicyTest.java`,
+`tests/startup/MusicDeepLinkPolicyTest.java` and
+`tests/simpmusic/backup_policy_test.py` (after integrated source preparation).

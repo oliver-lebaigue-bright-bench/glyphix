@@ -572,25 +572,29 @@ internal fun SettingsScreen(
 
                 Spacer(Modifier.height(14.dp))
 
-                // Strobe effect toggle
+                // Dedicated rapid strobe is unavailable; ordinary audio-reactive modes remain.
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Strobe Mode",
+                        text = "Strobe mode",
                         style = MaterialTheme.typography.bodyLarge.copy(
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 16.sp
                         ),
                         color = mockupTextColor()
                     )
-                    MockupPillToggle(
-                        checked = strobeEnabled,
-                        onCheckedChange = { onStrobeEnabledChanged(it) }
-                    )
+                    Text("Unavailable", style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                Text(
+                    "Rapid alternation is disabled in this release. Other Glyph effects can still change brightness; stop if uncomfortable.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 5.dp)
+                )
 
                 Spacer(Modifier.height(14.dp))
 

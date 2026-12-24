@@ -15,6 +15,10 @@ import com.maxrave.simpmusic.di.viewModelModule
 import com.maxrave.simpmusic.service.backup.AutoBackupScheduler
 import com.maxrave.simpmusic.utils.VersionManager
 import dagger.hilt.android.HiltAndroidApp
+import android.content.ComponentName
+import android.content.pm.PackageManager
+import com.glyphix.app.logic.terms.TermsApplicationStartup
+import com.glyphix.app.logic.terms.TermsStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,13 +40,53 @@ import org.simpmusic.lastfm.configLastfm
 @HiltAndroidApp
 class GlyphixMusicApplication :
     Application(),
-    SingletonImageLoader.Factory {
+    SingletonImageLoader.Factory, TermsApplicationStartup {
 
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var jusPlayerRuntime: JusPlayerApp
 
+    private var musicInitialized = false
+
     override fun onCreate() {
         super.onCreate()
+        // Hilt/Android lifecycle setup remains intact; defer the native runtimes,
+        // which also schedule optional background/network tasks, until agreement.
+        if (TermsStore.hasAccepted(this)) initializeAfterTerms()
+        else configureMusicEntryPoints(false)
+    }
+
+    private fun configureMusicEntryPoints(enabled: Boolean) {
+        val state = if (enabled) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+            else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+        val names = listOf(
+            "com.maxrave.media3.service.SimpleMediaService",
+            "com.maxrave.media3.service.download.MusicDownloadService",
+            "androidx.media3.session.MediaButtonReceiver",
+            "com.maxrave.media3.carapp.SimpMusicCarAppService",
+            "com.maxrave.simpmusic.ui.widget.TurntableWidgetReceiver",
+            "com.maxrave.simpmusic.ui.widget.PlaylistsWidgetReceiver",
+            "com.maxrave.simpmusic.ui.widget.ListeningInsightsWidgetReceiver",
+            "moe.rukamori.archivetune.playback.MusicService",
+            "moe.rukamori.archivetune.playback.ExoDownloadService",
+            "moe.rukamori.archivetune.musicrecognition.BackgroundMusicRecognitionService",
+            "moe.rukamori.archivetune.musicrecognition.MusicRecognitionTileActionActivity",
+            "moe.rukamori.archivetune.ui.screens.settings.PoTokenExtractionActivity",
+            "moe.rukamori.archivetune.discord.DiscordOAuthCallbackActivity",
+        )
+        for (name in names) {
+            val component = ComponentName(packageName, name)
+            if (packageManager.getComponentEnabledSetting(component) != state) {
+                packageManager.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
+            }
+        }
+    }
+
+    @Synchronized
+    override fun initializeAfterTerms() {
+        if (musicInitialized || !TermsStore.hasAccepted(this)) return
+        // Once accepted, restore the normal manifest entry points before runtime setup.
+        // Application/main Activity initialization runs on the main thread.
+        configureMusicEntryPoints(true)
 
         // 1. Initialize JusPlayer (Greeny-Goblins) runtime & host routing
         JusPlayerHostBridge.hostActivityClass = com.glyphix.app.ui.MainActivity::class.java
@@ -76,6 +120,7 @@ class GlyphixMusicApplication :
 
         // 3. Install the unified dual-engine feature into Glyphix
         MusicIntegration.install(NativeMusicFeature(this))
+        musicInitialized = true
     }
 
     override fun onTrimMemory(level: Int) {

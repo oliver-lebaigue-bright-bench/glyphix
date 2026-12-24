@@ -21,7 +21,6 @@ public class GlyphRenderer {
     private float mSpectrumGain = 2.0f;
     private int mMaxBrightness = MAX_BRIGHTNESS;
     private boolean mIdleBreathingEnabled;
-    private boolean mStrobeEnabled = false;
     private int mDeviceType;
     private String mIdlePattern = "pulse";
 
@@ -56,7 +55,7 @@ public class GlyphRenderer {
     }
 
     public void setStrobeEnabled(boolean enabled) {
-        mStrobeEnabled = enabled;
+        // Compatibility with old callers. Dedicated rapid alternation is disabled in this release.
     }
 
     public void setGamma(float gamma) {
@@ -157,15 +156,6 @@ public class GlyphRenderer {
                 applyIdleBreathing(mNextStateBuffer, uniqueMagnitudes, nowMs);
             } catch (Exception e) {
                 Log.e("GlyphRenderer", "Error applying idle breathing", e);
-            }
-
-            if (mStrobeEnabled) {
-                boolean phase = (nowMs / 10) % 2 == 0;
-                for (int i = 0; i < mNextStateBuffer.length; i++) {
-                    if ((i % 2 == 0) != phase) {
-                        mNextStateBuffer[i] = 0;
-                    }
-                }
             }
 
             System.arraycopy(mNextStateBuffer, 0, mCurrentLightState, 0, Math.min(mNextStateBuffer.length, mCurrentLightState.length));
@@ -271,7 +261,12 @@ public class GlyphRenderer {
             return;
         }
         if (zoneCount > outputCount) {
-            // Downsample evenly (e.g., 7-zone preset on 6-channel NP4a)
+            // Legacy bar presets included the separate red recording indicator.
+            if (deviceType == DeviceProfile.DEVICE_NP4A || deviceType == DeviceProfile.DEVICE_NP4B) {
+                System.arraycopy(zoneValues, 0, outState, 0, outputCount);
+                return;
+            }
+            // Downsample other oversized custom presets evenly.
             for (int i = 0; i < outputCount; i++) {
                 int z = (i * zoneCount) / outputCount;
                 outState[i] = zoneValues[Math.min(z, zoneCount - 1)];
@@ -475,7 +470,7 @@ public class GlyphRenderer {
                 applySegmentGradient(stateBuffer, 0, 5, progress);
                 break;
             case DeviceProfile.DEVICE_NP4B:
-                applySegmentGradient(stateBuffer, 0, 4, progress);
+                applySegmentGradient(stateBuffer, 0, 3, progress);
                 break;
             default:
                 break;

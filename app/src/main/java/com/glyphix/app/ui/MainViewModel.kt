@@ -779,27 +779,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun isNewerVersion(remoteVersion: String, currentVersion: String): Boolean {
-        return try {
-            val cleanRemote = remoteVersion.trim().removePrefix("v").removePrefix("V")
-            val cleanCurrent = currentVersion.trim().removePrefix("v").removePrefix("V")
-
-            val remoteParts = cleanRemote.split(".", "-", "_")
-            val currentParts = cleanCurrent.split(".", "-", "_")
-
-            val maxLen = maxOf(remoteParts.size, currentParts.size)
-            for (i in 0 until maxLen) {
-                val rPart = remoteParts.getOrNull(i)?.takeWhile { it.isDigit() }?.toIntOrNull() ?: 0
-                val cPart = currentParts.getOrNull(i)?.takeWhile { it.isDigit() }?.toIntOrNull() ?: 0
-                if (rPart > cPart) return true
-                if (rPart < cPart) return false
-            }
-            false
-        } catch (e: Exception) {
-            Log.e("MainViewModel", "Error comparing versions: remote=$remoteVersion, current=$currentVersion", e)
-            false
-        }
-    }
+    fun isNewerVersion(remoteVersion: String, currentVersion: String): Boolean =
+        com.glyphix.app.logic.update.ReleaseVersion.isNewer(remoteVersion, currentVersion)
 
     fun checkAppUpdate(userInitiated: Boolean = true) {
         viewModelScope.launch {

@@ -30,7 +30,9 @@ if [[ ! -x "$tv_gradle" ]]; then
     unzip -q -o "$tv_archive" -d "$tv_tools"
 fi
 
-if [[ ! -f "$tv_root/keystore-tv/debug.keystore" ]]; then
+if [[ $# -eq 0 ]]; then set -- assembleDebug lintDebug; fi
+
+if [[ " $* " == *Debug* && ! -f "$tv_root/keystore-tv/debug.keystore" ]]; then
     mkdir -p "$tv_root/keystore-tv"
     "$JAVA_HOME/bin/keytool" -genkeypair -noprompt \
         -keystore "$tv_root/keystore-tv/debug.keystore" \
@@ -39,6 +41,5 @@ if [[ ! -f "$tv_root/keystore-tv/debug.keystore" ]]; then
         -keyalg RSA -keysize 2048 -validity 10000
 fi
 
-if [[ $# -eq 0 ]]; then set -- assembleDebug lintDebug; fi
 exec "$tv_gradle" -p "$tv_root/tvApp" -g "$tv_root/.gradle/tv-user" \
     --no-daemon --console=plain -Dorg.gradle.jvmargs=-Xmx2g --max-workers=2 "$@"

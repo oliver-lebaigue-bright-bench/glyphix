@@ -3,7 +3,7 @@
 set -euo pipefail
 set +x
 cd "$(dirname "$0")/.."
-if [[ -f dist/glyphix-v1.0.0.apk ]]; then
+if [[ -f dist/glyphix-mobile-v1.0.0.apk ]]; then
   echo "A final APK already exists in dist. Preserve it and move it aside yourself before rebuilding."
   exit 1
 fi
@@ -42,8 +42,8 @@ if [[ "${#files[@]}" != 1 ]]; then
   exit 1
 fi
 mkdir -p dist
-"$python" tools/verify-christmas-apk.py "${files[0]}" --build-tools "$sdk/build-tools/37.0.0" --expected-cert-sha256 "$cert" > dist/glyphix-v1.0.0-verification.json
-cp "${files[0]}" dist/glyphix-v1.0.0.apk
-cmp "${files[0]}" dist/glyphix-v1.0.0.apk
-echo "Produced and technically verified: dist/glyphix-v1.0.0.apk"
+"$python" tools/verify-christmas-apk.py "${files[0]}" --build-tools "$sdk/build-tools/37.0.0" --expected-cert-sha256 "$cert" > dist/glyphix-mobile-v1.0.0-verification.json
+cp "${files[0]}" dist/glyphix-mobile-v1.0.0.apk
+cmp "${files[0]}" dist/glyphix-mobile-v1.0.0.apk
+echo "Produced and technically verified: dist/glyphix-mobile-v1.0.0.apk"
 echo "Complete device/identity, privacy and corresponding-source sign-off before publishing."

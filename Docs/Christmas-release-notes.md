@@ -15,6 +15,16 @@ Glyphix brings your music and visual experience together. The first major releas
 - Safer flashlight controls, requiring separate explicit consent, with conservative brightness and change limits.
 - Desktop companion source for Windows, macOS and Linux, and separate Android TV development support.
 
+## Release downloads (only list verified published assets)
+
+- Android phone: `glyphix-mobile-v1.0.0.apk` (primary app)
+- Android TV: `glyphix-tv-v1.0.0.apk` (separate TV package)
+- Windows desktop companion: `glyphix-dc-windows-v1.0.0.exe`
+- macOS desktop companion: `glyphix-dc-macos-v1.0.0.dmg`
+- Linux desktop companion: `glyphix-dc-linux-v1.0.0.deb`
+
+Publish the actual supported architecture(s), platform requirements, signer status and SHA-256 for each verified asset. Do not list untested or missing builds as available.
+
 ## Installation
 
 Download the official phone APK attached to this release, check the published SHA-256, and install it through Android's package installer. Existing installations must have an appropriate matching signing identity to upgrade. Android 8 (API 26) is the phone app's minimum; device-specific effects depend on hardware and permission support.

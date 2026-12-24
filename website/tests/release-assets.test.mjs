@@ -36,3 +36,8 @@ test('separate stable and preview releases preserving feed order within each', (
   assert.deepEqual(channels.preview.map(x=>x.id), [4,2]);
   assert.deepEqual(releaseChannel([{id:1,isPrerelease:true}]).stable,[]);
 });
+
+test('Christmas multi-platform release offers only the phone APK to Android phones', () => {
+  const names = ['glyphix-tv-v1.0.0.apk','glyphix-dc-windows-v1.0.0.exe','glyphix-dc-macos-v1.0.0.dmg','glyphix-dc-linux-v1.0.0.deb','glyphix-mobile-v1.0.0.apk'];
+  assert.deepEqual(phoneApks(names.map(name=>({name}))).map(a=>a.name), ['glyphix-mobile-v1.0.0.apk']);
+});

@@ -57,7 +57,19 @@ public final class GateInstrumentation extends Instrumentation {
             checkCountdown("I agree and continue");
             passed("TV terms visibly count down for three seconds");
 
-            main(() -> invoke("showPrestart"));
+            main(() -> {
+                check(!(Boolean)field(activity, "termsAccepted"), "Terms remain unaccepted until explicit agreement");
+                invoke("showPrestart");
+                check("WARNING".equals(stage()), "Unaccepted terms block prestart");
+                invoke("showTerms");
+            });
+            checkCountdown("I agree and continue");
+            main(() -> {
+                Button agree = findButton(activity.getWindow().getDecorView(), "I agree and continue");
+                agree.performClick();
+                check((Boolean)field(activity, "termsAccepted"), "Explicit agreement unlocks menu");
+                invoke("showPrestart");
+            });
             checkCountdown("Start effects");
             passed("Pre-start gate visibly counts down for three seconds");
 

@@ -1,10 +1,10 @@
 name: Build Android TV APK
 on:
   push:
-    branches: ['codex/android-tv']
-    paths: ['tvApp/**', 'scripts/build-tv.sh', '.github/workflows/build-tv-apk.yml']
+    branches: ['codex/android-tv', 'release-candidate-christmas']
+    paths: ['tvApp/**', 'scripts/build-tv.sh', 'scripts/build-tv-release.sh', '.github/workflows/build-tv-apk.yml']
   pull_request:
-    paths: ['tvApp/**', 'scripts/build-tv.sh', '.github/workflows/build-tv-apk.yml']
+    paths: ['tvApp/**', 'scripts/build-tv.sh', 'scripts/build-tv-release.sh', '.github/workflows/build-tv-apk.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,24 +18,22 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
       - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
       - uses: actions/cache@v4
         with:
           path: |
             .gradle/tv-toolchain
             .gradle/tv-user
-            keystore-tv/debug.keystore
-          key: glyphix-tv-debug-v1-${{ runner.os }}
+          key: glyphix-tv-release-input-v1-${{ runner.os }}
       - name: Check audio analysis and flash limiter
         run: |
           mkdir -p tvApp/build/audio-core-tests
           javac -d tvApp/build/audio-core-tests tvApp/src/main/java/com/glyphix/tv/FlashLimiter.java tvApp/src/main/java/com/glyphix/tv/SignalAnalyzer.java tvApp/tests/AudioCoreTest.java
           java -cp tvApp/build/audio-core-tests AudioCoreTest
       - name: Build and lint standalone TV app
-        run: bash scripts/build-tv.sh
+        run: bash scripts/build-tv.sh assembleRelease lintRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: glyphix-android-tv-debug-apk
-          path: tvApp/build/outputs/apk/debug/*.apk
+          name: glyphix-android-tv-unsigned-release-input
+          path: tvApp/build/outputs/apk/release/*-unsigned.apk
           if-no-files-found: error

@@ -48,7 +48,7 @@ public final class TvActivity extends Activity {
     private AudioInput microphone;
     private ReactiveScreenView effects;
     private PlaybackCaptureService.LocalBinder captureBinder;
-    private boolean captureBound, resumed, speechComplete;
+    private boolean captureBound, resumed, speechComplete, termsAccepted;
     private int screenGeneration, modeIndex, sourceIndex, deviceIndex;
     private float brightness = .30f, gain = 2f, flashRate = 1f;
     private Intent projectionData;
@@ -185,7 +185,7 @@ public final class TvActivity extends Activity {
     }
 
     private void showStartupWarning() {
-        changeStage(Stage.WARNING); speechComplete = false;
+        changeStage(Stage.WARNING); speechComplete = false; termsAccepted = false;
         LinearLayout body = gatePage("01 / HEALTH & SAFETY", "Before the lights", STARTUP_WARNING);
         narrationStatus = label("Listen to the complete warning. Turn your TV volume on. Voice: Daniel, English (UK).", 14, ACCENT);
         body.addView(narrationStatus);
@@ -234,7 +234,7 @@ public final class TvActivity extends Activity {
     private void showTerms() {
         changeStage(Stage.TERMS);
         LinearLayout body = gatePage("02 / TV EDITION TERMS", "Your choice. Your responsibility.", TERMS);
-        Button agree = button("I agree and continue", this::showMenu); addButton(body, agree);
+        Button agree = button("I agree and continue", () -> { if (stage == Stage.TERMS && resumed) { termsAccepted = true; showMenu(); } }); addButton(body, agree);
         Button exit = button("Decline and exit", this::finish); addButton(body, exit);
         countdown(agree, "I agree and continue");
     }
@@ -285,6 +285,7 @@ public final class TvActivity extends Activity {
         return input.getProductName() + " (input " + input.getId() + ")";
     }
     private void showMenu() {
+        if (!termsAccepted) { showStartupWarning(); return; }
         changeStage(Stage.MENU); projectionData = null;
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         refreshInputs();
@@ -326,6 +327,7 @@ public final class TvActivity extends Activity {
     }
 
     private void prepareStart() {
+        if (!termsAccepted || stage != Stage.MENU) return;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, MIC_PERMISSION); return;
         }
@@ -338,20 +340,21 @@ public final class TvActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(request, permissions, grants);
-        if (request == MIC_PERMISSION) {
+        if (request == MIC_PERMISSION && termsAccepted && stage == Stage.MENU) {
             if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) prepareStart();
             else { notice = "Audio permission was denied. Enable Microphone permission in TV Settings, then try again."; showMenu(); }
         }
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == PLAYBACK_REQUEST) {
+        if (request == PLAYBACK_REQUEST && termsAccepted && stage == Stage.MENU) {
             if (result == RESULT_OK && data != null) {
                 projectionData = data; projectionResult = result; showPrestart();
             } else { notice = "TV audio sharing was cancelled. You can use a microphone instead."; showMenu(); }
         }
     }
     private void showPrestart() {
+        if (!termsAccepted) { showStartupWarning(); return; }
         changeStage(Stage.PRESTART);
         LinearLayout body = gatePage("FINAL CHECK / EVERY SESSION", "Lights are about to begin", PRESTART);
         body.addView(label(modes[modeIndex] + "  •  " + Math.round(brightness * 100) + "% brightness  •  "
@@ -361,7 +364,7 @@ public final class TvActivity extends Activity {
         countdown(start, "Start effects");
     }
     private void beginOutput() {
-        if (!resumed || stage != Stage.PRESTART) return;
+        if (!termsAccepted || !resumed || stage != Stage.PRESTART) return;
         if (sourceIndex == 1 && projectionData == null) {
             notice = "Grant a new TV playback capture session before starting."; showMenu(); return;
         }

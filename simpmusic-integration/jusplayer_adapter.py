@@ -362,7 +362,7 @@ dependencies {{
     implementation("androidx.compose.material3.adaptive:adaptive:1.3.0-rc01")
     implementation("com.mocharealm.accompanist:lyrics-ui:1.0.19")
     implementation("com.mocharealm.accompanist:lyrics-core:0.4.7")
-    implementation("org.json:json:20240303")
+    // Android provides org.json; the desktop JAR shadows boot classes under R8.
 
     // Compile against Glyphix's shared AAR & FFT library; host :glyphix packages the single runtime copy.
     compileOnly(files("{aar_path}"))

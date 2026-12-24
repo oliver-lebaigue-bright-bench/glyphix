@@ -28,7 +28,6 @@ import {
 const RECENT_RELEASES = 3;
 
 function ReleaseRow({ release }: { release: Release }) {
-  const primary = release.assets[0];
   return (
     <li className="release-row">
       <div className="release-row-head">
@@ -38,16 +37,16 @@ function ReleaseRow({ release }: { release: Release }) {
         </a>
         <time dateTime={release.publishedAt}>{formatReleaseDate(release.publishedAt)}</time>
       </div>
-      {primary ? (
-        <a className="release-row-download" href={primary.downloadUrl}>
+      {release.assets.length ? release.assets.map((primary) => (
+        <a key={primary.id} className="release-row-download" href={primary.downloadUrl}>
           <DownloadIcon size={14} aria-hidden="true" />
           <span>{primary.name}</span>
           <small>
             {primary.architecture} &middot; {primary.size}
           </small>
         </a>
-      ) : (
-        <p className="release-row-empty">No APK attached to this release.</p>
+      )) : (
+        <p className="release-row-empty">No standalone phone APK attached to this release.</p>
       )}
     </li>
   );

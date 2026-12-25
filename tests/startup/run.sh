@@ -27,3 +27,5 @@ java com.sun.tools.javac.Main -d "$out/classes" app/src/main/java/com/glyphix/ap
 java -cp "$out/classes" LocalPcAddressTest
 java com.sun.tools.javac.Main -d "$out/classes" app/src/main/java/com/glyphix/app/util/OverlayAppearance.java tests/startup/OverlayAppearanceTest.java
 java -cp "$out/classes" OverlayAppearanceTest
+java com.sun.tools.javac.Main -d "$out/classes" app/src/main/java/com/glyphix/app/util/AdaptiveLayout.java tests/startup/AdaptiveLayoutTest.java
+java -cp "$out/classes" AdaptiveLayoutTest

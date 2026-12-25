@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -794,9 +795,12 @@ internal fun GlyphixApp(
     }
 
     val pagePadding = PaddingValues(bottom = 150.dp)
-
+    // Keep phones unchanged; centre the familiar interface on tablet/foldable widths.
+    val contentWidth = com.glyphix.app.util.AdaptiveLayout.contentWidthDp(LocalConfiguration.current.screenWidthDp).dp
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     Column(
         modifier = Modifier
+            .widthIn(max = contentWidth)
             .fillMaxSize()
             .statusBarsPadding()
     ) {
@@ -1078,5 +1082,6 @@ internal fun GlyphixApp(
                 .navigationBarsPadding()
         )
     }
+}
 }
 }

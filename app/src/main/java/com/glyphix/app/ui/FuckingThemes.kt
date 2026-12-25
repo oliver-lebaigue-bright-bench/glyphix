@@ -44,6 +44,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.core.graphics.ColorUtils
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.TextStyle
 import androidx.core.view.WindowCompat
 import android.app.Activity
@@ -404,7 +405,10 @@ fun GlyphixTheme(
     }
 
     val animatedEdge by animateDpAsState(
-        targetValue = if (targetColorScheme.background == Color.Black) 6.dp else 16.dp,
+        targetValue = com.glyphix.app.util.AdaptiveLayout.edgeDp(
+            LocalConfiguration.current.screenWidthDp,
+            if (targetColorScheme.background == Color.Black) 6 else 16
+        ).dp,
         animationSpec = tween(500),
         label = "edgeSpacing"
     )

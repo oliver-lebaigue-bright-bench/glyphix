@@ -3,7 +3,7 @@ if (providers.gradleProperty('glyphixProjectMAndroid').orNull == 'true') {
     def prepared = file('../.artifacts/projectm-android')
     def source = new File(prepared, 'libprojectM-4.1.8')
     if (!new File(source, 'CMakeLists.txt').isFile() ||
-            !new File(prepared, 'notices/projectm/libprojectM-4.1.8.tar.gz').isFile()) {
+            !new File(prepared, 'notices/projectm/libprojectM-4.1.8.tar.gz.bin').isFile()) {
         throw new GradleException('Run scripts/prepare-projectm-android.sh first.')
     }
     android {

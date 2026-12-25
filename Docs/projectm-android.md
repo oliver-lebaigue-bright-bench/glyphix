@@ -27,7 +27,9 @@ pairs, their ELF dependency and the bundled source/notices; it neither signs,
 installs nor publishes that package.
 The APK will include the pinned upstream source release and notices in
 `assets/projectm/` along with the LGPL shared library and JNI wrapper.
-The upstream archive is unmodified. Android library output name/version suffix
+The upstream archive is unmodified and stored as `libprojectM-4.1.8.tar.gz.bin`
+so Gradle does not expand it. Remove the `.bin` suffix before extracting it.
+Android library output name/version suffix
 is normalized by the outer CMake project so APK packing and dynamic loading
 use ordinary .so files.
 

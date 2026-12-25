@@ -23,6 +23,8 @@ with zipfile.ZipFile(apks[0]) as apk, tempfile.TemporaryDirectory(dir=out) as fo
         print(f"{abi}: JNI and LGPL shared library verified")
     for notice in ("LICENSE.txt", "AUTHORS.txt", "NOTICE.txt", "projectm-android.md"):
         assert apk.read(f"assets/projectm/{notice}"), f"Missing {notice}"
-    archive = apk.read("assets/projectm/libprojectM-4.1.8.tar.gz")
+    archive_path = "assets/projectm/libprojectM-4.1.8.tar.gz.bin"
+    assert archive_path in apk.namelist(), f"Missing byte-preserved source archive; actual projectM assets: {[n for n in apk.namelist() if n.startswith('assets/projectm/')]}"
+    archive = apk.read(archive_path)
     assert hashlib.sha256(archive).hexdigest() == "f72135e8b8e5fd807f908537255b41ac7ba4830309265e830cb756535487239e"
     print("Source and notices verified in APK")

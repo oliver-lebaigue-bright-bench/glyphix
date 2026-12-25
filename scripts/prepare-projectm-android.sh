@@ -12,7 +12,10 @@ fi
 printf '%s  %s\n' f72135e8b8e5fd807f908537255b41ac7ba4830309265e830cb756535487239e "$archive" | (command -v sha256sum >/dev/null && sha256sum -c - || shasum -a 256 -c -)
 rm -rf "$out/libprojectM-4.1.8"
 tar -xzf "$archive" -C "$out"
-cp "$archive" "$out/notices/projectm/"
+# Android Gradle's asset merger expands a trailing .gz and removes that suffix.
+# Give the archive a neutral extension so the exact upstream bytes survive packaging.
+cp "$archive" "$out/notices/projectm/libprojectM-4.1.8.tar.gz.bin"
+rm -f "$out/notices/projectm/libprojectM-4.1.8.tar.gz"
 cp "$out/libprojectM-4.1.8/LICENSE.txt" "$out/notices/projectm/"
 cp "$out/libprojectM-4.1.8/AUTHORS.txt" "$out/notices/projectm/"
 cp "$here/app/src/main/cpp/projectm/NOTICE.txt" "$out/notices/projectm/"

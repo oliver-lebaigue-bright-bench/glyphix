@@ -118,6 +118,16 @@ internal fun GlyphixMusicScreen(
     val focusManager = LocalFocusManager.current
     var activeSection by remember { mutableStateOf(MusicSectionTab.DISCOVER) }
     var showFullPlayer by remember { mutableStateOf(false) }
+    var showCarAudioInfo by remember { mutableStateOf(false) }
+    if (showCarAudioInfo) {
+        AlertDialog(
+            onDismissRequest = { showCarAudioInfo = false },
+            title = { Text("Android Auto · preview") },
+            text = { Text("Prepare while parked. Select SimpMusic in the engine switch above, complete any music sign-in on your phone, then use the car's Android Auto media picker. The car host provides the audio controls; Glyph lights, visualizers and phone tools are not shown on the car screen. This dev build still needs head-unit compatibility testing.") },
+            confirmButton = { TextButton(onClick = { showCarAudioInfo = false }) { Text("Done") } },
+        )
+    }
+
 
     val isSearchActive = searchQuery.isNotBlank()
 
@@ -292,6 +302,11 @@ internal fun GlyphixMusicScreen(
                     )
                 }
             }
+        }
+
+        // A phone-side preparation guide, never a custom car screen or an automatic engine switch.
+        TextButton(onClick = { showCarAudioInfo = true }, modifier = Modifier.padding(horizontal = 16.dp)) {
+            Text("Android Auto · preview")
         }
 
         // 3. Subtle inline recovery banner if an engine hits an error (NEVER a system Toast popup!)

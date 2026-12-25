@@ -179,14 +179,7 @@
       </intent-filter>
     </receiver>
     <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
-    <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="8" />
-    <service android:name="com.maxrave.media3.carapp.SimpMusicCarAppService" android:enabled="false" android:exported="true" tools:ignore="ExportedService">
-      <intent-filter>
-        <action android:name="androidx.car.app.CarAppService" />
-        <action android:name="androidx.car.app.media.action.SHOW_MEDIA_PLAYBACK" />
-        <category android:name="androidx.car.app.category.MEDIA" />
-      </intent-filter>
-    </service>
+    <service android:name="com.maxrave.media3.carapp.SimpMusicCarAppService" android:enabled="false" android:exported="false" />
     <receiver android:name="com.maxrave.simpmusic.ui.widget.TurntableWidgetReceiver" android:enabled="false" android:label="@string/widget_turntable_label" android:exported="true">
       <intent-filter>
         <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

@@ -62,7 +62,6 @@ class GlyphixMusicApplication :
             "com.maxrave.media3.service.SimpleMediaService",
             "com.maxrave.media3.service.download.MusicDownloadService",
             "androidx.media3.session.MediaButtonReceiver",
-            "com.maxrave.media3.carapp.SimpMusicCarAppService",
             "com.maxrave.simpmusic.ui.widget.TurntableWidgetReceiver",
             "com.maxrave.simpmusic.ui.widget.PlaylistsWidgetReceiver",
             "com.maxrave.simpmusic.ui.widget.ListeningInsightsWidgetReceiver",
@@ -73,6 +72,12 @@ class GlyphixMusicApplication :
             "moe.rukamori.archivetune.ui.screens.settings.PoTokenExtractionActivity",
             "moe.rukamori.archivetune.discord.DiscordOAuthCallbackActivity",
         )
+        // Only the driver-safe Android Auto host media browser is advertised in Glyphix 3.
+        // Explicitly disable the inherited templated service, including on app upgrade.
+        val legacyTemplate = ComponentName(packageName, "com.maxrave.media3.carapp.SimpMusicCarAppService")
+        if (packageManager.getComponentEnabledSetting(legacyTemplate) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+            packageManager.setComponentEnabledSetting(legacyTemplate, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+        }
         for (name in names) {
             val component = ComponentName(packageName, name)
             if (packageManager.getComponentEnabledSetting(component) != state) {

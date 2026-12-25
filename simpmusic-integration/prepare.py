@@ -74,6 +74,11 @@ def main():
             patch = HERE / 'patches' / (name + '.patch')
             run('git', 'apply', '--check', str(patch), cwd=target)
             run('git', 'apply', str(patch), cwd=target)
+            if name == 'core':
+                # Glyphix 3 advertises only the host-rendered classic Android Auto media surface.
+                auto_patch = HERE / 'patches' / 'android-auto.patch'
+                run('git', 'apply', '--check', str(auto_patch), cwd=target)
+                run('git', 'apply', str(auto_patch), cwd=target)
 
         # 2. Fetch & adapt JusPlayer (Greeny-Goblins) + its 4 code submodules
         jp_root = source / 'jusplayer-upstream'

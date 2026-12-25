@@ -1,0 +1,241 @@
+--- a/media/media3/src/main/java/com/maxrave/media3/service/callback/SimpleMediaSessionCallback.kt
++++ b/media/media3/src/main/java/com/maxrave/media3/service/callback/SimpleMediaSessionCallback.kt
+@@ -82,10 +82,19 @@
+     private val searchTempList = mutableListOf<Track>()
+     private val listHomeItem = mutableListOf<HomeItem>()
+ 
++    // Glyphix keeps the two engines independent. External callers must be trusted
++    // by Android and SimpMusic must be explicitly selected in the phone app.
++    // Same-UID callers are internal UI/controller plumbing, not external hosts.
++    private fun canControl(controller: MediaSession.ControllerInfo): Boolean =
++        controller.uid == context.applicationInfo.uid ||
++            (controller.isTrusted && context.getSharedPreferences("glyphix_music_engine_prefs", Context.MODE_PRIVATE)
++                .getString("active_engine", "JUSPLAYER") == "SIMPMUSIC")
++
+     override fun onConnect(
+         session: MediaSession,
+         controller: MediaSession.ControllerInfo,
+     ): MediaSession.ConnectionResult {
++        if (!canControl(controller)) return MediaSession.ConnectionResult.reject()
+         Logger.w(TAG, "onConnect: ${controller.packageName}")
+         val sessionCommands =
+             MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+@@ -114,8 +123,10 @@
+         controller: MediaSession.ControllerInfo,
+         playerCommand: Int,
+     ): Int {
++        if (!canControl(controller)) return SessionResult.RESULT_ERROR_PERMISSION_DENIED
+         Logger.w(TAG, "Player Command $playerCommand")
+         scope.launch {
++            if (!canControl(controller)) return@launch
+             when (playerCommand) {
+                 COMMAND_SEEK_TO_NEXT -> {
+                     mediaPlayerHandler.onPlayerEvent(PlayerEvent.Next)
+@@ -137,6 +148,7 @@
+         customCommand: SessionCommand,
+         args: Bundle,
+     ): ListenableFuture<SessionResult> {
++        if (!canControl(controller)) return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_PERMISSION_DENIED))
+         when (customCommand.customAction) {
+             MEDIA_CUSTOM_COMMAND.LIKE -> {
+                 toggleLike()
+@@ -163,6 +175,7 @@
+             }
+ 
+             MEDIA_CUSTOM_COMMAND.GET_PLATFORM_TOKEN -> {
++                if (controller.uid != context.applicationInfo.uid) return Futures.immediateFuture(SessionResult(SessionResult.RESULT_ERROR_PERMISSION_DENIED))
+                 return Futures.immediateFuture(
+                     SessionResult(
+                         SessionResult.RESULT_SUCCESS,
+@@ -214,14 +227,16 @@
+         isForPlayback: Boolean,
+     ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+         Logger.w(TAG, "onPlaybackResumption: ${controller.packageName}, isForPlayback=$isForPlayback")
+-        if (isForPlayback) resumeSavedQueue()
++        if (!canControl(controller)) return Futures.immediateFailedFuture(SecurityException("Media controller is not permitted"))
++        if (isForPlayback) resumeSavedQueue(controller)
+         return Futures.immediateFuture(
+             MediaSession.MediaItemsWithStartPosition(emptyList(), C.INDEX_UNSET, C.TIME_UNSET),
+         )
+     }
+ 
+-    private fun resumeSavedQueue() {
++    private fun resumeSavedQueue(controller: MediaSession.ControllerInfo) {
+         scope.launch {
++            if (!canControl(controller)) return@launch
+             if (!mediaPlayerHandler.restoreQueueAndPlay()) {
+                 Logger.w(TAG, "onPlaybackResumption: nothing to resume")
+             }
+@@ -233,7 +248,8 @@
+         browser: MediaSession.ControllerInfo,
+         params: MediaLibraryService.LibraryParams?,
+     ): ListenableFuture<LibraryResult<MediaItem>> =
+-        Futures.immediateFuture(
++        if (!canControl(browser)) Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED))
++        else Futures.immediateFuture(
+             LibraryResult.ofItem(
+                 MediaItem
+                     .Builder()
+@@ -242,7 +258,7 @@
+                         MediaMetadata
+                             .Builder()
+                             .setIsPlayable(false)
+-                            .setIsBrowsable(false)
++                            .setIsBrowsable(true)
+                             .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
+                             .build(),
+                     ).build(),
+@@ -257,6 +273,7 @@
+         params: MediaLibraryService.LibraryParams?,
+     ): ListenableFuture<LibraryResult<Void>> =
+         scope.future(Dispatchers.IO) {
++            if (!canControl(browser)) return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
+             val searchResult =
+                 searchRepository.getSearchDataSong(query).lastOrNull()?.let { resource ->
+                     when (resource) {
+@@ -289,6 +306,7 @@
+         params: MediaLibraryService.LibraryParams?,
+     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+         scope.future(Dispatchers.IO) {
++            if (!canControl(browser)) return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
+             LibraryResult.ofItemList(
+                 searchTempList.map {
+                     it.toMediaItemWithoutPath()
+@@ -307,6 +325,7 @@
+         params: MediaLibraryService.LibraryParams?,
+     ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
+         scope.future(Dispatchers.IO) {
++            if (!canControl(browser)) return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
+             val rootExtras =
+                 Bundle().apply {
+                     putBoolean(
+@@ -499,7 +518,7 @@
+                                 val playlistId = parentId.split("/").getOrNull(1)
+                                 if (playlistId != null) {
+                                     val playlist =
+-                                        localPlaylistRepository.getLocalPlaylist(playlistId.toLong()).lastOrNull()?.data
++                                        playlistId.toLongOrNull()?.let { localPlaylistRepository.getLocalPlaylist(it).lastOrNull()?.data }
+                                     if (playlist != null) {
+                                         Logger.d(TAG, "onGetChildren: local playlist $playlistId")
+                                         val tracks = playlist.tracks
+@@ -536,6 +555,7 @@
+         mediaId: String,
+     ): ListenableFuture<LibraryResult<MediaItem>> =
+         scope.future(Dispatchers.IO) {
++            if (!canControl(browser)) return@future LibraryResult.ofError(SessionError.ERROR_PERMISSION_DENIED)
+             songRepository.getSongById(mediaId).first()?.let {
+                 LibraryResult.ofItem(it.toMediaItem(), null)
+             } ?: streamRepository.getFullMetadata(mediaId).lastOrNull()?.data?.let {
+@@ -552,6 +572,7 @@
+         startPositionMs: Long,
+     ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
+         scope.future {
++            if (!canControl(controller)) throw SecurityException("Media controller is not permitted")
+             // Play from Android Auto
+             val defaultResult =
+                 MediaSession.MediaItemsWithStartPosition(emptyList(), startIndex, startPositionMs)
+@@ -562,6 +583,7 @@
+                 SONG -> {
+                     val songId = path.getOrNull(1) ?: return@future defaultResult
+                     val firstQueue = songRepository.getSongById(songId).first()?.toTrack() ?: return@future defaultResult
++                    if (!canControl(controller)) return@future defaultResult
+                     mediaPlayerHandler.setQueueData(
+                         QueueData.Data(
+                             listTracks = arrayListOf(firstQueue),
+@@ -572,6 +594,7 @@
+                             continuation = null,
+                         ),
+                     )
++                    if (!canControl(controller)) return@future defaultResult
+                     mediaPlayerHandler.loadMediaItem(
+                         firstQueue,
+                         Config.SONG_CLICK,
+@@ -593,6 +616,7 @@
+                                 ?.also {
+                                     index = likedSongs.indexOf(it)
+                                 }?.toTrack() ?: return@future defaultResult
++                        if (!canControl(controller)) return@future defaultResult
+                         mediaPlayerHandler.setQueueData(
+                             QueueData.Data(
+                                 listTracks = likedSongs.toArrayListTrack(),
+@@ -603,6 +627,7 @@
+                                 continuation = null,
+                             ),
+                         )
++                        if (!canControl(controller)) return@future defaultResult
+                         mediaPlayerHandler.loadMediaItem(
+                             clickedSong,
+                             Config.PLAYLIST_CLICK,
+@@ -625,6 +650,7 @@
+                                 ?.also {
+                                     index = downloadedSongs.indexOf(it)
+                                 }?.toTrack() ?: return@future defaultResult
++                        if (!canControl(controller)) return@future defaultResult
+                         mediaPlayerHandler.setQueueData(
+                             QueueData.Data(
+                                 listTracks = downloadedSongs.toArrayListTrack(),
+@@ -635,6 +661,7 @@
+                                 continuation = null,
+                             ),
+                         )
++                        if (!canControl(controller)) return@future defaultResult
+                         mediaPlayerHandler.loadMediaItem(
+                             clickedSong,
+                             Config.PLAYLIST_CLICK,
+@@ -651,7 +678,7 @@
+                     var title = ""
+                     val songs =
+                         localPlaylistRepository
+-                            .getLocalPlaylist(playlistId.toLong())
++                            .getLocalPlaylist(playlistId.toLongOrNull() ?: return@future defaultResult)
+                             .lastOrNull()
+                             ?.data
+                             ?.also {
+@@ -671,6 +698,7 @@
+                                 ?.also {
+                                     index = songs.indexOf(it)
+                                 }?.toTrack() ?: return@future defaultResult
++                        if (!canControl(controller)) return@future defaultResult
+                         mediaPlayerHandler.setQueueData(
+                             QueueData.Data(
+                                 listTracks = songs.toArrayListTrack(),
+@@ -685,6 +713,7 @@
+                                 continuation = null,
+                             ),
+                         )
++                        if (!canControl(controller)) return@future defaultResult
+                         mediaPlayerHandler.loadMediaItem(
+                             clickedSong,
+                             Config.PLAYLIST_CLICK,
+@@ -710,6 +739,7 @@
+                                 songRepository.insertSong(it.toSongEntity()).first()
+                             }
+                             val firstQueue = songs.firstOrNull { it.videoId == songId } ?: return@future defaultResult
++                            if (!canControl(controller)) return@future defaultResult
+                             mediaPlayerHandler.setQueueData(
+                                 QueueData.Data(
+                                     listTracks = songs,
+@@ -720,6 +750,7 @@
+                                     continuation = null,
+                                 ),
+                             )
++                            if (!canControl(controller)) return@future defaultResult
+                             mediaPlayerHandler.loadMediaItem(
+                                 firstQueue,
+                                 Config.SONG_CLICK,
+@@ -756,6 +787,7 @@
+                                     ?.also {
+                                         index = songs.indexOf(it)
+                                     }?.toTrack() ?: return@future defaultResult
++                            if (!canControl(controller)) return@future defaultResult
+                             mediaPlayerHandler.setQueueData(
+                                 QueueData.Data(
+                                     listTracks = songs.toArrayListTrack(),
+@@ -770,6 +802,7 @@
+                                     continuation = null,
+                                 ),
+                             )
++                            if (!canControl(controller)) return@future defaultResult
+                             mediaPlayerHandler.loadMediaItem(
+                                 clickedSong,
+                                 Config.PLAYLIST_CLICK,

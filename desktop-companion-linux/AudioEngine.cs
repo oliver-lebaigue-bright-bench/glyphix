@@ -42,7 +42,7 @@ namespace GlyphixDesktopCompanion
     }
 
     /// <summary>
-    /// Native Linux PipeWire / PulseAudio loopback audio capture engine using pactl + parec / pw-record.
+    /// Native Linux PipeWire-Pulse / PulseAudio output-monitor capture engine using pactl + parec.
     /// Captures 48 kHz mono 16-bit PCM directly from monitor sources for zero-latency FFT and UDP streaming.
     /// </summary>
     public class AudioEngine : IDisposable
@@ -62,6 +62,9 @@ namespace GlyphixDesktopCompanion
 
         private Process? _captureProc;
         private CancellationTokenSource? _captureCts;
+        private int _captureGeneration;
+        public int CaptureGeneration => Volatile.Read(ref _captureGeneration);
+        public Action<int>? OnCaptureEnded;
 
         private volatile float _sensitivity = 1.0f;
         private volatile float _decayRate = 0.82f;
@@ -110,39 +113,23 @@ namespace GlyphixDesktopCompanion
 
             string sourceId = string.IsNullOrWhiteSpace(device?.Id) ? "@DEFAULT_MONITOR@" : device.Id;
             string? parec = FindBinary("parec");
-            string? pwRecord = FindBinary("pw-record");
-
-            ProcessStartInfo psi;
-            if (parec != null)
+            // PipeWire's unnamed default source can be a microphone. Use Pulse's explicit
+            // output-monitor semantics only (also supported by PipeWire-Pulse).
+            if (parec == null || !IsOutputMonitor(sourceId))
             {
-                psi = new ProcessStartInfo
-                {
-                    FileName = parec,
-                    Arguments = $"--format=s16le --rate={TargetSampleRate} --channels=1 --latency-msec=12 -d \"{sourceId}\"",
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
-            }
-            else if (pwRecord != null)
-            {
-                string targetArg = sourceId == "@DEFAULT_MONITOR@" ? "" : $"--target=\"{sourceId}\" ";
-                psi = new ProcessStartInfo
-                {
-                    FileName = pwRecord,
-                    Arguments = $"{targetArg}--rate={TargetSampleRate} --channels=1 --format=s16 -",
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
-            }
-            else
-            {
-                OnLog?.Invoke("Audio: Neither 'parec' (pipewire-pulse / pulseaudio-utils) nor 'pw-record' was found in PATH.");
+                OnLog?.Invoke("Audio: A PulseAudio/PipeWire-Pulse output monitor and pulseaudio-utils are required. No microphone fallback.");
                 return false;
             }
+            var psi = new ProcessStartInfo
+            {
+                FileName = parec,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            foreach (string arg in new[] {"--format=s16le", $"--rate={TargetSampleRate}", "--channels=1", "--latency-msec=12", $"--device={sourceId}"})
+                psi.ArgumentList.Add(arg);
 
             try
             {
@@ -154,12 +141,21 @@ namespace GlyphixDesktopCompanion
                 }
 
                 _captureProc = proc;
+                proc.ErrorDataReceived += (_, e) => { if (!string.IsNullOrWhiteSpace(e.Data)) OnLog?.Invoke($"Audio: {e.Data}"); };
+                proc.BeginErrorReadLine();
+                if (proc.WaitForExit(250))
+                {
+                    OnLog?.Invoke("Audio: Output monitor did not start. Check the current PulseAudio/PipeWire session.");
+                    Stop();
+                    return false;
+                }
+                int generation = CaptureGeneration;
                 _captureCts = new CancellationTokenSource();
                 var token = _captureCts.Token;
 
                 OnLog?.Invoke($"Audio: Linux loopback started on '{device?.FriendlyName ?? "Default Monitor"}' ({TargetSampleRate} Hz mono via {Path.GetFileName(psi.FileName)}).");
 
-                Task.Run(() => CaptureLoop(proc, token), token);
+                Task.Run(() => CaptureLoop(proc, token, generation), token);
                 return true;
             }
             catch (Exception ex)
@@ -170,7 +166,7 @@ namespace GlyphixDesktopCompanion
             }
         }
 
-        private void CaptureLoop(Process proc, CancellationToken ct)
+        private void CaptureLoop(Process proc, CancellationToken ct, int generation)
         {
             const int chunkBytes = StreamChunkSamples * 2;
             byte[] buffer = new byte[chunkBytes];
@@ -188,6 +184,7 @@ namespace GlyphixDesktopCompanion
                         offset += read;
                     }
 
+                    if (ct.IsCancellationRequested || generation != CaptureGeneration || offset != chunkBytes) break;
                     var chunkHandler = OnPcmChunkReady;
                     if (chunkHandler != null)
                     {
@@ -206,10 +203,15 @@ namespace GlyphixDesktopCompanion
                     OnLog?.Invoke($"Audio: Capture stream ended ({ex.Message}).");
                 }
             }
+            finally
+            {
+                if (!ct.IsCancellationRequested && generation == CaptureGeneration) OnCaptureEnded?.Invoke(generation);
+            }
         }
 
         public void Stop()
         {
+            Interlocked.Increment(ref _captureGeneration);
             try { _captureCts?.Cancel(); } catch { }
             var proc = _captureProc;
             _captureProc = null;
@@ -360,29 +362,32 @@ namespace GlyphixDesktopCompanion
             {
                 using var p = Process.Start(new ProcessStartInfo
                 {
-                    FileName = fileName,
-                    Arguments = args,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
+                    FileName = fileName, Arguments = args, RedirectStandardOutput = true,
+                    RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true
                 });
                 if (p == null) return string.Empty;
-                string output = p.StandardOutput.ReadToEnd();
-                p.WaitForExit(1500);
-                return output;
+                var output = p.StandardOutput.ReadToEndAsync();
+                var error = p.StandardError.ReadToEndAsync();
+                if (!p.WaitForExit(1500))
+                {
+                    try { p.Kill(entireProcessTree: true); } catch { }
+                    return string.Empty;
+                }
+                return p.ExitCode == 0 ? output.GetAwaiter().GetResult() : string.Empty;
             }
-            catch
-            {
-                return string.Empty;
-            }
+            catch { return string.Empty; }
         }
+
+        public static bool IsOutputMonitor(string id) =>
+            id == "@DEFAULT_MONITOR@" || (!string.IsNullOrWhiteSpace(id) && id.Length <= 512 &&
+                id.IndexOf('\0') < 0 && id.EndsWith(".monitor", StringComparison.OrdinalIgnoreCase));
 
         private static string? FindBinary(string name)
         {
-            string[] dirs = (Environment.GetEnvironmentVariable("PATH") ?? "/usr/bin:/usr/local/bin:/bin")
-                .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
-            foreach (string dir in dirs)
+            // The package installs the distribution's pulseaudio-utils. Never invoke an
+            // arbitrary same-named executable from a user-controlled PATH.
+            if (name != "parec" && name != "pactl") return null;
+            foreach (string dir in new[] {"/usr/bin", "/bin"})
             {
                 string full = Path.Combine(dir, name);
                 if (File.Exists(full)) return full;

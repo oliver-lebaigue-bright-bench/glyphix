@@ -33,6 +33,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -77,6 +80,27 @@ fun FlashlightScreen(
     val haptics = LocalHapticFeedback.current
     val supportsMultiIntensity = flashlightIntensityLevels > 1
 
+    var showTorchWarning by remember { mutableStateOf(false) }
+    if (showTorchWarning) {
+        AlertDialog(
+            onDismissRequest = { showTorchWarning = false },
+            title = { Text("Before enabling audio-reactive torch") },
+            text = {
+                Text("Bright pulses and changes can trigger seizures or discomfort. Do not use around anyone sensitive to flashing lights. Warn everyone nearby and obtain their agreement. Keep the room lit, point the torch away from eyes and traffic, and stop if anyone feels unwell. A binary torch cannot dim. The change limits do not guarantee safety. Use this screen or notification controls to stop.", modifier = Modifier.verticalScroll(rememberScrollState()))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showTorchWarning = false
+                    onFlashlightEnabledChanged(true)
+                }) { Text("Enable torch") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTorchWarning = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+
     StaggeredEntranceColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -106,7 +130,7 @@ fun FlashlightScreen(
                 checked = flashlightEnabled,
                 onCheckedChange = { enabled ->
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onFlashlightEnabledChanged(enabled)
+                    if (enabled) showTorchWarning = true else onFlashlightEnabledChanged(false)
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -139,9 +163,9 @@ fun FlashlightScreen(
                         )
                         BodyText(
                             text = if (supportsMultiIntensity) {
-                                "This torch can use multiple brightness levels. Current: $flashlightCurrentLevel / $flashlightIntensityLevels"
+                                "Hardware brightness levels: $flashlightIntensityLevels. Output uses at most the lowest 30% of supported steps (at least one step). Current: $flashlightCurrentLevel."
                             } else {
-                                "This torch is binary: it can only be on or off."
+                                "This torch cannot dim. On can be full brightness; avoid pointing it at people."
                             },
                             size = 12.sp,
                             modifier = Modifier.padding(horizontal = 8.dp)

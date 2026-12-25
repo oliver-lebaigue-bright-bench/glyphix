@@ -1,0 +1,6 @@
+7051e5c45b70c0efbb77404d505d010635c7714e51474e73f9669e6fc0aa5bc7  glyphix-mobile-v1.0.0.apk
+50ef77ef3049dacee4e0c42e0d8ca5ec5430241e16c7a5c8bc07935358ba018e  glyphix-tv-v1.0.0.apk
+6ca51cf7126b344aa99b30439817588bd5ec7de401c2915650541d87cef1aaac  glyphix-dc-windows-v1.0.0.exe
+89bda947b1e8b99667876a5e1cf52c86b52f75a4264b2a490d04b2ca0a62987d  glyphix-dc-macos-v1.0.0.dmg
+7fcf6ee5cc8be7970a788f40e51956e52a85e51fa972095c7cfd9cfe9c805369  glyphix-dc-linux-v1.0.0.deb
+0a47f5efae3a6e4e204fd59dcd0fca2b8aa3e7aa798e0150487b59a4c7a28558  glyphix-dc-windows-v1.0.0-NOTICES.txt

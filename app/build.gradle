@@ -15,6 +15,8 @@ def releaseKeyAlias = providers.environmentVariable('GLYPHIX_RELEASE_KEY_ALIAS')
 def releaseKeyPassword = providers.environmentVariable('GLYPHIX_RELEASE_KEY_PASSWORD').orNull
 def releaseKeyAvailable = [releaseKeyPath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword].every { it != null && !it.isBlank() }
 
+def stableRequested = providers.gradleProperty('glyphixStableRelease').orNull == 'true'
+
 android {
     namespace 'com.glyphix.app'
     compileSdk 37
@@ -24,8 +26,8 @@ android {
         applicationId "com.glyphix.app"
         minSdk 26
         targetSdk 34
-        versionCode 11
-        versionName '2.0.0-dev'
+        versionCode stableRequested ? 14 : 13
+        versionName stableRequested ? '2.0.0' : '2.0.0-dev'
     }
 
     sourceSets {
@@ -85,6 +87,7 @@ android {
 
 tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
     doFirst {
+        if (!stableRequested) { throw new GradleException('Use -PglyphixStableRelease=true only for the approved stable build.') }
         if (!releaseKeyAvailable || !rootProject.file(releaseKeyPath).isFile()) {
             throw new GradleException('Release signing requires the authorised Glyphix release keystore and credentials; use assembleDebug for development.')
         }
@@ -98,6 +101,11 @@ kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
     }
+}
+
+configurations.configureEach {
+    // Use Android's platform JSON classes, not the desktop implementation.
+    exclude group: 'org.json', module: 'json'
 }
 
 dependencies {

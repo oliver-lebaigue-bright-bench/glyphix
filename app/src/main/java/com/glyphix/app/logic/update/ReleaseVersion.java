@@ -29,6 +29,8 @@ public final class ReleaseVersion implements Comparable<ReleaseVersion> {
 
     private static boolean numeric(String s) { return s.matches("[0-9]+"); }
 
+    public static boolean isStable(String value) { ReleaseVersion parsed = parse(value); return parsed != null && parsed.pre.length == 0; }
+
     public static boolean isNewer(String offered, String installed) {
         ReleaseVersion a = parse(offered), b = parse(installed);
         return a != null && b != null && a.compareTo(b) > 0;

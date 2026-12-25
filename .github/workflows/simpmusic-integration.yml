@@ -1,7 +1,7 @@
 name: Native SimpMusic integration
 on:
   push:
-    branches: ['integration/simpmusic', 'glyphix-2']
+    branches: ['integration/simpmusic', 'release-candidate-christmas', 'glyphix-2']
   pull_request:
     paths:
       - 'app/**'

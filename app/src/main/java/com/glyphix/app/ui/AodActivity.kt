@@ -28,6 +28,10 @@ import kotlin.time.Duration.Companion.milliseconds
 class AodActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!com.glyphix.app.logic.terms.TermsStore.hasAccepted(this)) {
+            finish()
+            return
+        }
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.addFlags(WindowManager.LayoutParams.FLAG_ALLOW_LOCK_WHILE_SCREEN_ON)

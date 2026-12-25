@@ -2,9 +2,9 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <!-- ==================== FONTS ==================== -->
-    <FontFamily x:Key="DisplayFont">pack://application:,,,/Fonts/#NType 82</FontFamily>
-    <FontFamily x:Key="NTypeFont">pack://application:,,,/Fonts/#NType 82</FontFamily>
-    <FontFamily x:Key="RondanaFont">pack://application:,,,/Fonts/#Rondana</FontFamily>
+    <FontFamily x:Key="DisplayFont">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <FontFamily x:Key="NTypeFont">Segoe UI Variable Display, Segoe UI</FontFamily>
+    <FontFamily x:Key="RondanaFont">Segoe UI Variable Text, Segoe UI</FontFamily>
     <FontFamily x:Key="AppFontFamily">Segoe UI Variable Text, Segoe UI</FontFamily>
     <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas, Courier New</FontFamily>
 

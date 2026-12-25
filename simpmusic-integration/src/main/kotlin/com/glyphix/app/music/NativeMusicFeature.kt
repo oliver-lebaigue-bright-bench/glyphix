@@ -28,7 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.Player
@@ -122,6 +121,7 @@ class NativeMusicFeature(
     override val autoFailoverEnabled: StateFlow<Boolean> = _autoFailoverEnabled.asStateFlow()
 
     private val _activeIssue = MutableStateFlow<MusicEngineIssue?>(null)
+    private val pendingSharedVideo = MutableStateFlow<String?>(null)
     override val activeIssue: StateFlow<MusicEngineIssue?> = _activeIssue.asStateFlow()
 
     // Koin services for SimpMusic backend (loaded lazily so cold startup stays instant)
@@ -214,13 +214,14 @@ class NativeMusicFeature(
         }
         jusBinding = jpConnection
         runCatching {
-            activity.bindService(
+            check(activity.bindService(
                 Intent(activity, JusPlayerMusicService::class.java),
                 jpConnection,
                 Context.BIND_AUTO_CREATE,
-            )
+            )) { "JusPlayer service unavailable" }
         }.onFailure {
             jusServiceBound = false
+            jusBinding = null
             Log.w(TAG, "Unable to bind JusPlayer MusicService", it)
         }
     }
@@ -244,7 +245,8 @@ class NativeMusicFeature(
             }
         }
         simpBinding = smConnection
-        // NEVER pop up raw Android system error Toasts — surface cleanly via inline state / failover
+        // Set up optional engine dependencies inside the same failure boundary as service startup.
+        runCatching {
         simpHandler.pushPlayerError = { error ->
             Log.w(TAG, "SimpMusic player error: ${error.errorCodeName} / ${error.message}")
             if (_activeEngine.value == MusicEngine.SIMPMUSIC) {
@@ -261,11 +263,12 @@ class NativeMusicFeature(
             Log.d(TAG, "SimpMusic status event: $type")
         }
         observeSimpMusicState(activity.applicationContext)
-        runCatching { startService(activity, smConnection) }
-            .onFailure {
-                simpServiceStarted = false
-                Log.w(TAG, "Unable to start SimpMusic service", it)
-            }
+        startService(activity, smConnection)
+        }.onFailure {
+            simpServiceStarted = false
+            simpBinding = null
+            Log.w(TAG, "Unable to start SimpMusic service", it)
+        }
     }
 
     override fun attach(activity: ComponentActivity, onOpenMusic: () -> Unit) {
@@ -842,19 +845,19 @@ class NativeMusicFeature(
     }
 
     override fun onIntent(intent: Intent) {
-        if (intent.action == "androidx.car.app.media.action.SHOW_MEDIA_PLAYBACK" ||
-            intent.getBooleanExtra(JusPlayerHostBridge.EXTRA_OPEN_MUSIC, false)
-        ) {
-            openMusic?.invoke()
-            return
-        }
-        val data = intent.data ?: intent.getStringExtra(Intent.EXTRA_TEXT)?.toUri() ?: return
-        if (data.scheme == "glyphix") return
-        val videoId = data.getQueryParameter("v") ?: data.lastPathSegment?.takeIf { it.length == 11 }
-        if (!videoId.isNullOrBlank()) {
-            openMusic?.invoke()
-            playTrack(UnifiedTrack(id = videoId, title = "Shared Track", artist = "YouTube Music"), emptyList())
-        }
+        val openOnly = runCatching {
+            intent.action == "androidx.car.app.media.action.SHOW_MEDIA_PLAYBACK" ||
+                intent.getBooleanExtra(JusPlayerHostBridge.EXTRA_OPEN_MUSIC, false)
+        }.getOrDefault(false)
+        if (openOnly) { openMusic?.invoke(); return }
+        // MainActivity is exported. Treat data and extras as untrusted, including opaque URIs.
+        val incoming = runCatching { intent.dataString ?: intent.getStringExtra(Intent.EXTRA_TEXT) }.getOrNull()
+        val videoId = MusicDeepLinkPolicy.videoId(incoming) ?: return
+        // Consume only an accepted music-link intent; Spotify callbacks and other actions are untouched.
+        runCatching { intent.data = null; intent.removeExtra(Intent.EXTRA_TEXT) }
+        pendingSharedVideo.value = videoId
+        openMusic?.invoke()
+        // Never start playback from an external intent. The visible confirmation below owns that action.
     }
 
     private suspend fun loadArtworkBitmap(context: Context, data: Any?): android.graphics.Bitmap? {
@@ -1070,6 +1073,25 @@ class NativeMusicFeature(
 
     @Composable
     override fun GlobalOverlays() {
+        val sharedVideo by pendingSharedVideo.collectAsStateWithLifecycle()
+        sharedVideo?.let { videoId ->
+            AlertDialog(
+                onDismissRequest = { pendingSharedVideo.compareAndSet(videoId, null) },
+                title = { Text("Open shared music link?") },
+                text = { Text("Video ID: $videoId. Playback starts only if you choose Play.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        // Reject a stale press if another external intent replaced this request.
+                        if (pendingSharedVideo.compareAndSet(videoId, null)) {
+                            playTrack(UnifiedTrack(id = videoId, title = "Shared Track", artist = "YouTube Music"), emptyList())
+                        }
+                    }) { Text("Play") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingSharedVideo.compareAndSet(videoId, null) }) { Text("Cancel") }
+                },
+            )
+        }
         googleAuth.LoginDialog(
             onSignedIn = { loadHomeFeed(force = true) },
         )

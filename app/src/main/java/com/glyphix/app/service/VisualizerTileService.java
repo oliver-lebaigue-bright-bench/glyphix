@@ -19,7 +19,7 @@ public class VisualizerTileService extends TileService {
             startService(stopIntent);
             refresh(false);
         } else {
-            refresh(true); // Immediate UI feedback
+            refresh(com.glyphix.app.logic.terms.TermsStore.hasAccepted(this)); // Do not indicate running before consent.
             unlockAndRun(() -> {
                 Intent i = new Intent(this, PermissionTrampolineActivity.class);
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_MULTIPLE_TASK | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);

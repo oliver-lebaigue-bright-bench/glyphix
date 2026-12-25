@@ -17,3 +17,11 @@ java com.sun.tools.javac.Main -d "$out/classes" "$out/src/android/os/Build.java"
 java -cp "$out/classes" DeviceProfileTest
 java com.sun.tools.javac.Main -d "$out/classes" app/src/main/java/com/glyphix/app/logic/smartcapture/SmartSourceRules.java tests/smart-source/SmartSourceRulesTest.java
 java -cp "$out/classes" SmartSourceRulesTest
+java com.sun.tools.javac.Main -d "$out/classes" \
+  app/src/main/java/com/glyphix/app/spotify/SpotifyOAuthPolicy.java \
+  app/src/main/java/com/glyphix/app/music/MusicDeepLinkPolicy.java \
+  tests/startup/SpotifyOAuthPolicyTest.java tests/startup/MusicDeepLinkPolicyTest.java
+java -cp "$out/classes" SpotifyOAuthPolicyTest
+java -cp "$out/classes" MusicDeepLinkPolicyTest
+java com.sun.tools.javac.Main -d "$out/classes" app/src/main/java/com/glyphix/app/logic/network/LocalPcAddress.java tests/startup/LocalPcAddressTest.java
+java -cp "$out/classes" LocalPcAddressTest

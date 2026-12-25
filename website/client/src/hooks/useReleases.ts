@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { REPO_NAME, REPO_OWNER } from "@/lib/site";
-import { phoneApks, readArchitecture } from "@/lib/releaseAssets";
+import { isPreviewRelease, phoneApks, readArchitecture } from "@/lib/releaseAssets";
 
 // The Download page reports real build metadata or it reports nothing.
 // Everything below is read live from the public GitHub Releases API — there are
@@ -69,7 +69,7 @@ function toRelease(raw: GithubRelease): Release {
     version: raw.tag_name,
     title: raw.name?.trim() || raw.tag_name,
     publishedAt: raw.published_at ?? "",
-    isPrerelease: raw.prerelease,
+    isPrerelease: isPreviewRelease(raw),
     htmlUrl: raw.html_url,
     assets: installable.map((asset) => ({
       id: asset.id,
@@ -100,7 +100,8 @@ export function useReleases(): ReleasesState {
           );
         }
         const payload: GithubRelease[] = await response.json();
-        const published = payload.filter((entry) => !entry.draft).map(toRelease);
+        const published = payload.filter((entry) => !entry.draft).map(toRelease)
+          .sort((a, b) => (Date.parse(b.publishedAt) || 0) - (Date.parse(a.publishedAt) || 0));
 
         if (published.length === 0) {
           setState({ status: "empty" });

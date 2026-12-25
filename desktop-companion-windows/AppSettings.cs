@@ -119,6 +119,8 @@ namespace GlyphixDesktopCompanion
                         loaded.MouseCustomHex = string.IsNullOrWhiteSpace(loaded.MouseCustomHex) ? "#D5FC2D" : loaded.MouseCustomHex;
                         if (string.IsNullOrWhiteSpace(loaded.FontName) ||
                             string.Equals(loaded.FontName, "NDot", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(loaded.FontName, "NType", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(loaded.FontName, "Rondana", StringComparison.OrdinalIgnoreCase) ||
                             string.Equals(loaded.FontName, "System", StringComparison.OrdinalIgnoreCase))
                         {
                             loaded.FontName = "Segoe UI";

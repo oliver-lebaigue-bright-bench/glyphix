@@ -38,6 +38,10 @@ public class VisualizerService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        if (!com.glyphix.app.logic.terms.TermsStore.hasAccepted(this)) {
+            stopSelf();
+            return;
+        }
         mWindowManager = (WindowManager) getSystemService(WINDOW_SERVICE);
         mVisualizerView = new LensVisualizerView(this);
 
@@ -59,6 +63,10 @@ public class VisualizerService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (!com.glyphix.app.logic.terms.TermsStore.hasAccepted(this)) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         return START_STICKY;
     }
 

@@ -50,6 +50,17 @@ internal fun LicenseScreen(
             )
 
             ScreenTitle(text = stringResource(R.string.license_title).uppercase())
+            var showTerms by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            TextButton(onClick = { showTerms = !showTerms }) {
+                Text(stringResource(R.string.terms_review_title))
+            }
+            if (showTerms) {
+                Text(stringResource(R.string.terms_version_label, com.glyphix.app.logic.terms.TermsAcceptancePolicy.VERSION),
+                    style = MaterialTheme.typography.bodySmall)
+                TermsAndSafetyContent()
+                Spacer(Modifier.height(12.dp))
+            }
+
 
             if (com.glyphix.app.music.MusicIntegration.available) {
                 val context = androidx.compose.ui.platform.LocalContext.current
@@ -86,6 +97,24 @@ internal fun LicenseScreen(
                         Text(if (expandedSimp) "Hide GPL-3.0 licence" else "Read GPL-3.0 licence")
                     }
                     if (expandedSimp) Text(simpMusicLicense, style = MaterialTheme.typography.bodySmall)
+                }
+                Spacer(Modifier.height(12.dp))
+                val thirdParty = androidx.compose.runtime.remember {
+                    runCatching { context.assets.open("Third-Party-Notices.txt").bufferedReader().use { it.readText() } }.getOrNull()
+                }
+                val pipePipeLicense = androidx.compose.runtime.remember {
+                    runCatching { context.assets.open("PipePipe-GPL-3.0.txt").bufferedReader().use { it.readText() } }.getOrNull()
+                }
+                var expandedNotices by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+                ExpressiveCard {
+                    Text("Third-party attribution", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { expandedNotices = !expandedNotices }) {
+                        Text(if (expandedNotices) "Hide notices" else "Read notices and PipePipe licence")
+                    }
+                    if (expandedNotices) {
+                        if (thirdParty != null) Text(thirdParty, style = MaterialTheme.typography.bodySmall)
+                        if (pipePipeLicense != null) Text(pipePipeLicense, style = MaterialTheme.typography.bodySmall)
+                    }
                 }
                 Spacer(Modifier.height(16.dp))
             }
@@ -187,77 +216,5 @@ private fun isMetadataLine(line: String): Boolean {
 
 @Composable
 private fun LicenseText() {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = stringResource(R.string.license_agreement_title),
-            fontWeight = FontWeight.Bold,
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.primary
-        )
-        
-        Column {
-            Text(stringResource(R.string.license_version), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-            Text(stringResource(R.string.license_date), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.license_licensor), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                Text(stringResource(R.string.license_licensor_name), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(stringResource(R.string.license_founder), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                Text(stringResource(R.string.license_founder_name), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-            }
-        }
-        
-        Column {
-            Text(stringResource(R.string.license_organization), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-            Text(stringResource(R.string.license_organization_name), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
-        }
-
-        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
-
-        Text(stringResource(R.string.license_section_1), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        BodyText(stringResource(R.string.license_preamble_1), size = 14.sp)
-        BodyText(stringResource(R.string.license_preamble_2), size = 14.sp)
-
-        Text(stringResource(R.string.license_section_2), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        BodyText(stringResource(R.string.license_def_1), size = 14.sp)
-        BodyText(stringResource(R.string.license_def_2), size = 14.sp)
-
-        Text(stringResource(R.string.license_section_3), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        Text(stringResource(R.string.license_section_3_1), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-        BodyText(stringResource(R.string.license_grant_3_1), size = 14.sp)
-        Text(stringResource(R.string.license_section_3_2), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-        BodyText(stringResource(R.string.license_grant_3_2), size = 14.sp)
-        BodyText(stringResource(R.string.license_restriction_a), size = 13.sp)
-        BodyText(stringResource(R.string.license_restriction_b), size = 13.sp)
-        BodyText(stringResource(R.string.license_restriction_c), size = 13.sp)
-        BodyText(stringResource(R.string.license_restriction_d), size = 13.sp)
-
-        Text(stringResource(R.string.license_section_4), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        Text(stringResource(R.string.license_section_4_1), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-        BodyText(stringResource(R.string.license_ownership), size = 14.sp)
-
-        Text(stringResource(R.string.license_section_5), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        Text(stringResource(R.string.license_section_5_1), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-        BodyText(stringResource(R.string.license_warranty_disclaimer), size = 14.sp)
-        Text(stringResource(R.string.license_section_5_2), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-        BodyText(stringResource(R.string.license_technical_support), size = 14.sp)
-
-        Text(stringResource(R.string.license_section_6), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        Text(stringResource(R.string.license_section_6_1), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-        BodyText(stringResource(R.string.license_liability_cap), size = 14.sp)
-
-        Text(stringResource(R.string.license_section_7), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        Text(stringResource(R.string.license_section_7_1), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-        BodyText(stringResource(R.string.license_termination), size = 14.sp)
-
-        Text(stringResource(R.string.license_section_8), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-        Text(stringResource(R.string.license_section_8_1), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
-        BodyText(stringResource(R.string.license_governing_law), size = 14.sp)
-
-        Text(stringResource(R.string.end_of_license), fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp), style = MaterialTheme.typography.labelSmall)
-    }
+    Text("The original Glyphix source uses the MIT licence. Integrated components retain their applicable open-source licences. If the bundled notice cannot be loaded, see the exact release source and licence notices at the official Glyphix repository.")
 }

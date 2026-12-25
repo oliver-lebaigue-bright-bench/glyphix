@@ -1,0 +1,57 @@
+// Applied to the generated integrated build; verify the Android variant's actual resolved artifact.
+import groovy.json.JsonSlurper
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
+def patchedGroup = 'com.github.maxrave-dev.PipePipeExtractor'
+def patchedModule = 'extractor'
+def patchedVersion = '27aac1e14e'
+def repoRoot = rootProject.file('glyphix-patched-maven')
+def provenance = new File(repoRoot, 'glyphix-tls-provenance.json')
+def lockedJar = new File(repoRoot, 'com/github/maxrave-dev/PipePipeExtractor/extractor/27aac1e14e/extractor-27aac1e14e.jar')
+def checksum = { File f -> MessageDigest.getInstance('SHA-256').digest(f.bytes).encodeHex().toString() }
+
+gradle.projectsEvaluated {
+    def host = rootProject.project(':glyphix')
+    ['Debug', 'Release'].each { variant ->
+        def configuration = host.configurations.findByName(variant.toLowerCase(Locale.ROOT) + 'RuntimeClasspath')
+        if (configuration == null) return
+        def verification = host.tasks.register("verifyPatchedPipePipe${variant}") {
+            group = 'verification'
+            description = "Verify actual ${variant} Android runtime resolves only the patched PipePipe extractor"
+            doLast {
+                if (!lockedJar.isFile() || !provenance.isFile()) {
+                    throw new GradleException('Patched PipePipe repository is missing; rerun prepare.py')
+                }
+                def expected = new JsonSlurper().parse(provenance).patched_jar_sha256
+                if (checksum(lockedJar) != expected) throw new GradleException('Patched repository hash mismatch')
+                def resolved = configuration.incoming.artifactView {
+                    componentFilter { id ->
+                        id instanceof ModuleComponentIdentifier &&
+                            id.group == patchedGroup && id.module == patchedModule
+                    }
+                }.artifacts.artifacts
+                if (resolved.size() != 1) throw new GradleException("Expected one patched extractor; got ${resolved.size()}")
+                def actual = resolved.iterator().next()
+                if (actual.id.componentIdentifier.version != patchedVersion || checksum(actual.file) != expected)
+                    throw new GradleException('Android runtime did not resolve the patched extractor')
+                new ZipFile(actual.file).withCloseable { jar ->
+                    def base = 'dev/maxrave/pipepipe/extractor/NewPipe'
+                    if (jar.getEntry(base + '$1.class') != null || jar.getEntry(base + '$2.class') != null)
+                        throw new GradleException('Unsafe anonymous TLS classes present in resolved extractor')
+                    def main = jar.getEntry(base + '.class')
+                    if (main == null) throw new GradleException('Missing patched NewPipe class')
+                    String constants = new String(jar.getInputStream(main).bytes, java.nio.charset.StandardCharsets.ISO_8859_1)
+                    if (['setDefaultHostnameVerifier', 'setDefaultSSLSocketFactory', 'X509TrustManager'].any { constants.contains(it) })
+                        throw new GradleException('Unsafe process-global TLS override in resolved class')
+                }
+                println "Verified actual ${variant} Android extractor dependency: ${expected}"
+            }
+        }
+        // Verify even when the caller uses the ordinary build or lint entrypoint.
+        host.tasks.matching { it.name == "assemble${variant}" || it.name == "lint${variant}" }.configureEach {
+            dependsOn(verification)
+        }
+    }
+}

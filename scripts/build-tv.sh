@@ -22,7 +22,13 @@ if [[ ! -x "$tv_gradle" ]]; then
     mkdir -p "$tv_tools"
     tv_archive="$tv_tools/gradle-$tv_gradle_version-bin.zip"
     curl -fL --retry 3 "https://services.gradle.org/distributions/gradle-$tv_gradle_version-bin.zip" -o "$tv_archive"
-    tv_actual_sha="$(shasum -a 256 "$tv_archive" | awk '{print $1}')"
+    if command -v sha256sum >/dev/null 2>&1; then
+        tv_actual_sha="$(sha256sum "$tv_archive" | awk '{print $1}')"
+    elif command -v certutil >/dev/null 2>&1; then
+        tv_actual_sha="$(certutil -hashfile "$tv_archive" SHA256 | grep -v ":" | tr -d ' \r\n' | tr '[:upper:]' '[:lower:]')"
+    else
+        tv_actual_sha="$(shasum -a 256 "$tv_archive" | awk '{print $1}')"
+    fi
     if [[ "$tv_actual_sha" != "$tv_gradle_sha" ]]; then
         echo 'Gradle archive checksum mismatch.' >&2
         exit 1
@@ -30,7 +36,9 @@ if [[ ! -x "$tv_gradle" ]]; then
     unzip -q -o "$tv_archive" -d "$tv_tools"
 fi
 
-if [[ ! -f "$tv_root/keystore-tv/debug.keystore" ]]; then
+if [[ $# -eq 0 ]]; then set -- assembleDebug lintDebug; fi
+
+if [[ " $* " == *Debug* && ! -f "$tv_root/keystore-tv/debug.keystore" ]]; then
     mkdir -p "$tv_root/keystore-tv"
     "$JAVA_HOME/bin/keytool" -genkeypair -noprompt \
         -keystore "$tv_root/keystore-tv/debug.keystore" \
@@ -39,6 +47,5 @@ if [[ ! -f "$tv_root/keystore-tv/debug.keystore" ]]; then
         -keyalg RSA -keysize 2048 -validity 10000
 fi
 
-if [[ $# -eq 0 ]]; then set -- assembleDebug lintDebug; fi
 exec "$tv_gradle" -p "$tv_root/tvApp" -g "$tv_root/.gradle/tv-user" \
     --no-daemon --console=plain -Dorg.gradle.jvmargs=-Xmx2g --max-workers=2 "$@"

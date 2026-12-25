@@ -186,30 +186,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val unifiedGoogleAccount = _unifiedGoogleAccount.asStateFlow()
 
     fun onUnifiedGoogleAccountUpdated(account: com.glyphix.app.music.UnifiedGoogleAccount) {
+        // Music-service sessions are not proof of a Glyphix/Firebase identity.
         _unifiedGoogleAccount.value = account
-        val firebaseSignedIn = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.let { !it.isAnonymous } == true
-        _isAnonymous.value = !account.isSignedIn && !firebaseSignedIn
-        if (account.isSignedIn) {
-            val name = account.displayName?.takeIf { it.isNotBlank() } ?: _userNickname.value
-            _userNickname.value = name
-            val current = _userProfile.value
-            _userProfile.value = current?.copy(
-                displayName = name,
-                profilePictureUrl = account.avatarUrl ?: current.profilePictureUrl,
-            ) ?: UserProfile(
-                userId = _userId.value ?: "google_${account.email ?: name}",
-                displayName = name,
-                profilePictureUrl = account.avatarUrl,
-                totalVisualizedTime = _totalVisualizedTime.value,
-                createdAt = System.currentTimeMillis(),
-            )
-            ctx.getSharedPreferences("viz_prefs", Context.MODE_PRIVATE).edit {
-                putString("user_nickname", name)
-            }
-        } else if (!firebaseSignedIn) {
-            _userNickname.value = "Anonymous"
-            _userProfile.value = null
-        }
     }
 
     fun runGlyphTestSweep() {
@@ -262,43 +240,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun hideLicense() { _isShowingLicense.value = false }
 
     fun fetchLicense() {
+        // Licence notices must correspond to this binary, not a moving main branch.
         viewModelScope.launch(Dispatchers.IO) {
-            if (_licenseStatus.value !is LicenseStatus.Success) {
-                _licenseStatus.value = LicenseStatus.Loading
-            }
-            var connection: HttpURLConnection? = null
-            try {
-                val url = URL("https://raw.githubusercontent.com/oliver-lebaigue-bright-bench/glyphix/main/LICENSE?t=${System.currentTimeMillis()}")
-                connection = url.openConnection() as HttpURLConnection
-                connection.useCaches = false
-                connection.connectTimeout = 5000
-                connection.readTimeout = 5000
-
-                if (connection.responseCode == HttpURLConnection.HTTP_OK) {
-                    val content = connection.inputStream.bufferedReader().use { it.readText() }
-                    if (content.isNotBlank()) {
-                        _licenseStatus.value = LicenseStatus.Success(content)
-                    }
-                } else if (_licenseStatus.value !is LicenseStatus.Success) {
-                    val bundled = loadBundledLicense()
-                    if (bundled.isNotBlank()) {
-                        _licenseStatus.value = LicenseStatus.Success(bundled)
-                    } else {
-                        _licenseStatus.value = LicenseStatus.Error("Failed to load license: ${connection.responseCode}")
-                    }
-                }
-            } catch (e: Exception) {
-                if (_licenseStatus.value !is LicenseStatus.Success) {
-                    val bundled = loadBundledLicense()
-                    if (bundled.isNotBlank()) {
-                        _licenseStatus.value = LicenseStatus.Success(bundled)
-                    } else {
-                        _licenseStatus.value = LicenseStatus.Error(e.message ?: "Unknown error")
-                    }
-                }
-            } finally {
-                connection?.disconnect()
-            }
+            val bundled = loadBundledLicense()
+            _licenseStatus.value = if (bundled.isNotBlank()) LicenseStatus.Success(bundled)
+                else LicenseStatus.Error("Bundled licence is unavailable")
         }
     }
 
@@ -342,17 +288,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun hideStats() { _isShowingStats.value = false }
 
     fun updateDisplayName(name: String) {
-        val current = _userProfile.value
-        val updated = current?.copy(displayName = name) ?: UserProfile(
-            userId = userId.value ?: "anon",
-            displayName = name,
-            createdAt = System.currentTimeMillis()
-        )
-        _userProfile.value = updated
-        _userNickname.value = name
-        viewModelScope.launch(Dispatchers.IO) {
-            userRepository.saveUserProfile(updated)
-        }
+        updateProfile(name, null)
     }
 
     fun updateProfile(name: String) = updateDisplayName(name)
@@ -721,6 +657,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val releases = mutableListOf<Announcement>()
                 for (i in 0 until jsonArray.length()) {
                     val relObj = jsonArray.getJSONObject(i)
+                    if (relObj.optBoolean("draft")) continue
+                    val isPrerelease = relObj.optBoolean("prerelease")
                     val tagName = relObj.optString("tag_name", "")
                     val name = relObj.optString("name", "").ifBlank { tagName }
                     val body = relObj.optString("body", "")
@@ -763,8 +701,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             style = "UPDATE",
                             link = htmlUrl.takeIf { it.isNotBlank() },
                             linkText = "View on GitHub",
-                            apkUrl = apkUrl,
-                            version = tagName
+                            apkUrl = apkUrl.takeUnless { isPrerelease },
+                            version = tagName.takeUnless { isPrerelease }
                         )
                     )
                 }
@@ -791,7 +729,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val releases = fetchGitHubReleases()
                 if (releases.isNotEmpty()) {
                     _gitHubReleases.value = releases
-                    val latestRelease = releases.firstOrNull()
+                    val latestRelease = releases.filter { com.glyphix.app.logic.update.ReleaseVersion.isStable(it.version) }
+                        .maxWithOrNull { a, b -> com.glyphix.app.logic.update.ReleaseVersion.parse(a.version).compareTo(com.glyphix.app.logic.update.ReleaseVersion.parse(b.version)) }
                     if (latestRelease != null && latestRelease.version != null && isNewerVersion(latestRelease.version, BuildConfig.VERSION_NAME)) {
                         _appUpdateStatus.value = AppUpdateStatus.Available(
                             version = latestRelease.version,
@@ -1325,15 +1264,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    val _strobeEnabled = MutableStateFlow(false)
+    private val _strobeEnabled = MutableStateFlow(false)
     val strobeEnabled = _strobeEnabled.asStateFlow()
 
+    @Suppress("UNUSED_PARAMETER")
     fun setStrobeEnabled(enabled: Boolean) {
-        _strobeEnabled.value = enabled
-        MainActivity.serviceStatic?.setStrobeEnabled(enabled)
+        // Dedicated rapid strobe is disabled until a separately reviewed implementation exists.
+        _strobeEnabled.value = false
+        MainActivity.serviceStatic?.setStrobeEnabled(false)
         viewModelScope.launch(Dispatchers.IO) {
             ctx.getSharedPreferences("viz_prefs", Context.MODE_PRIVATE)
-                .edit { putBoolean("strobe_enabled", enabled) }
+                .edit { remove("strobe_enabled") }
         }
     }
 
@@ -1376,11 +1317,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun syncStats(explicitUid: String? = null) {
         val uid = explicitUid ?: _userId.value ?: return
+        fun stillVerified() = FirebaseAuth.getInstance().currentUser?.let { !it.isAnonymous && it.uid == uid } == true
+        if (!stillVerified()) return
         viewModelScope.launch {
             try {
                 val prefs = ctx.getSharedPreferences("viz_prefs", Context.MODE_PRIVATE)
                 val localTime = _totalVisualizedTime.value
                 var profile = userRepository.getUserProfile(uid)
+                if (!stillVerified()) return@launch
                 
                 if (profile == null) {
                     profile = UserProfile(
@@ -1403,17 +1347,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
                 
+                if (!stillVerified()) return@launch
                 _userProfile.value = profile
                 _userNickname.value = profile.displayName ?: "Anonymous"
                 
                 // If the user has signed in but hasn't set up their profile yet, show the setup dialog
                 if (!_isAnonymous.value && (profile.displayName.isNullOrBlank() || profile.displayName == "Anonymous")) {
                     showProfileSetup()
-                }
-
-                // Update internal UID if needed (though AuthListener should handle it)
-                if (explicitUid != null) {
-                    _userId.value = explicitUid
                 }
 
                 // Check if admin
@@ -1433,9 +1373,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateProfile(nickname: String, profilePictureBase64: String? = null) {
         val uid = _userId.value ?: return
+        fun stillVerified() = FirebaseAuth.getInstance().currentUser?.let { !it.isAnonymous && it.uid == uid } == true
+        if (!stillVerified()) return
         viewModelScope.launch {
             try {
-                val currentProfile = _userProfile.value ?: UserProfile(
+                if (!stillVerified()) return@launch
+                val currentProfile = _userProfile.value?.takeIf { it.userId == uid } ?: UserProfile(
                     userId = uid,
                     displayName = _userNickname.value,
                     createdAt = System.currentTimeMillis()
@@ -1445,6 +1388,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     profilePictureUrl = profilePictureBase64 ?: currentProfile.profilePictureUrl
                 )
                 userRepository.saveUserProfile(updatedProfile)
+                if (!stillVerified()) return@launch
                 _userProfile.value = updatedProfile
                 _userNickname.value = nickname
                 
@@ -1460,10 +1404,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun uploadProfilePicture(uri: android.net.Uri) {
         val uid = _userId.value ?: return
+        fun stillVerified() = FirebaseAuth.getInstance().currentUser?.let { !it.isAnonymous && it.uid == uid } == true
+        if (!stillVerified()) return
         viewModelScope.launch {
             try {
+                if (!stillVerified()) return@launch
                 val base64 = userRepository.uploadProfilePicture(uid, uri, ctx)
-                updateProfile(_userNickname.value, base64)
+                if (stillVerified()) updateProfile(_userNickname.value, base64)
             } catch (e: Exception) {
                 Log.e("MainViewModel", "Failed to upload profile picture", e)
             }
@@ -1750,10 +1697,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val auth = FirebaseAuth.getInstance()
         val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
             val user = firebaseAuth.currentUser
-            val unifiedSignedIn = _unifiedGoogleAccount.value.isSignedIn
             if (user != null) {
+                if (_userId.value != user.uid || user.isAnonymous) {
+                    _userProfile.value = null
+                    _userNickname.value = if (user.isAnonymous) "Anonymous" else user.displayName ?: "Anonymous"
+                    _isAdmin.value = false
+                }
                 _userId.value = user.uid
-                _isAnonymous.value = user.isAnonymous && !unifiedSignedIn
+                _isAnonymous.value = user.isAnonymous
                 analytics.setUserId(user.uid)
                 prefs.edit().putString("user_id", user.uid).apply()
 
@@ -1763,11 +1714,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             } else {
                 _userId.value = null
-                _isAnonymous.value = !unifiedSignedIn
-                if (!unifiedSignedIn) {
-                    _userProfile.value = null
-                    _userNickname.value = "Anonymous"
-                }
+                _isAnonymous.value = true
+                _userProfile.value = null
+                _userNickname.value = "Anonymous"
+                _isAdmin.value = false
                 analytics.setUserId(null)
                 prefs.edit().remove("user_id").apply()
             }
@@ -2345,8 +2295,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ── Flashlight ────────────────────────────────────────────────────────────
-    val _flashlightEnabled = MutableStateFlow(false)
-    val flashlightEnabled = _flashlightEnabled.asStateFlow()
+    val flashlightEnabled = com.glyphix.app.logic.safety.TorchSessionConsent.enabled
 
     val _flashlightMode = MutableStateFlow(TorchMode.AMPLITUDE)
     val flashlightMode = _flashlightMode.asStateFlow()
@@ -2367,13 +2316,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val flashlightBeatSensitivity = _flashlightBeatSensitivity.asStateFlow()
 
     fun setFlashlightEnabled(enabled: Boolean) {
-        _flashlightEnabled.value = enabled
+        // Only FlashlightScreen's explicit warning confirmation calls this with true.
+        if (enabled) com.glyphix.app.logic.safety.TorchSessionConsent.userConfirmedEnable()
+        else com.glyphix.app.logic.safety.TorchSessionConsent.revoke()
         analytics.logSettingChanged("flashlight_enabled", enabled)
-        viewModelScope.launch(Dispatchers.IO) {
-            ctx.getSharedPreferences("viz_prefs", Context.MODE_PRIVATE)
-                .edit { putBoolean("flashlight_enabled", enabled) }
-        }
-        MainActivity.serviceStatic?.setFlashlightEnabled(enabled)
+        val service = MainActivity.serviceStatic
+        if (service != null) service.setFlashlightEnabled(enabled)
+        else com.glyphix.app.service.AudioCaptureService.requestWidgetRefresh(ctx)
     }
 
     fun setFlashlightMode(mode: TorchMode) {
@@ -2628,7 +2577,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _hapticBeatSensitivity.value = prefs.getFloat("haptic_beat_sensitivity", 1.5f)
         _hapticBeatGamma.value = prefs.getFloat("haptic_beat_gamma", 8.0f)
 
-        _flashlightEnabled.value = prefs.getBoolean("flashlight_enabled", false)
+        // An older persisted torch setting must never arm lights after restart.
+        prefs.edit { remove("flashlight_enabled") }
         _flashlightMode.value = com.glyphix.app.util.PreferenceValues.enumOrDefault(TorchMode::class.java, prefs.getString("flashlight_mode", null), TorchMode.AMPLITUDE)
         _flashlightFreqMin.value = prefs.getInt("flashlight_freq_min", 20).toFloat()
         _flashlightFreqMax.value = prefs.getInt("flashlight_freq_max", 250).toFloat()
@@ -2637,7 +2587,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         _idleBreathingEnabled.value = prefs.getBoolean("idle_breathing_enabled", false)
         _idlePattern.value = prefs.getString("idle_pattern", "pulse") ?: "pulse"
-        _strobeEnabled.value = prefs.getBoolean("strobe_enabled", false)
+        _strobeEnabled.value = false
+        prefs.edit { remove("strobe_enabled") }
         _disableGlyphsWhenSilent.value = prefs.getBoolean("disable_glyphs_when_silent", false)
         _overlayEnabled.value = prefs.getBoolean("overlay_enabled", false)
         _overlayTopEnabled.value = prefs.getBoolean("overlay_top_enabled", true)
@@ -2815,14 +2766,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun signOut() {
         FirebaseAuth.getInstance().signOut()
-        com.glyphix.app.music.MusicIntegration.feature?.signOutGoogle()
-        onUnifiedGoogleAccountUpdated(com.glyphix.app.music.UnifiedGoogleAccount(isSignedIn = false))
     }
 
     fun signInWithEmail(email: String, password: String, onError: (String) -> Unit) {
         viewModelScope.launch {
             try {
-                Log.d("MainViewModel", "Signing in with email: $email")
                 FirebaseAuth.getInstance().signInWithEmailAndPassword(email, password).await()
                 withContext(Dispatchers.Main) {
                     Toast.makeText(ctx, "Signed in!", Toast.LENGTH_SHORT).show()

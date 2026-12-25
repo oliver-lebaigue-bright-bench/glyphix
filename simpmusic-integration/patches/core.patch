@@ -155,3 +155,114 @@ index 64bed3e..f3315a9 100644
          }
      }
  
+diff --git a/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/Ytmusic.kt b/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/Ytmusic.kt
+--- a/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/Ytmusic.kt
++++ b/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/Ytmusic.kt
+@@ -30,7 +30,6 @@
+ import com.maxrave.kotlinytmusicscraper.models.response.RemoteConfig
+ import com.maxrave.kotlinytmusicscraper.utils.parseCookieString
+ import com.maxrave.kotlinytmusicscraper.utils.sha1
+-import com.maxrave.ktorext.curl.CurlLogger
+ import com.maxrave.ktorext.encoding.brotli
+ import com.maxrave.ktorext.getEngine
+ import com.maxrave.logger.Logger
+@@ -113,7 +112,7 @@
+             expectSuccess = true
+             install(HttpRedirect) {
+                 checkHttpMethod = false
+-                allowHttpsDowngrade = true
++                allowHttpsDowngrade = false
+             }
+             // Disable logging for download - significantly improves performance
+             // Note: Don't install Logging plugin for download client
+@@ -170,9 +169,6 @@
+     private fun createClient() =
+         HttpClient(getEngine()) {
+             expectSuccess = true
+-            install(CurlLogger) {
+-                logger = { Logger.d(TAG, it) }
+-            }
+             // Every rejected sign-in on this client lands in the app log in one place. Host and path
+             // only: the query and headers carry the cookie and the account.
+             HttpResponseValidator {
+@@ -187,11 +183,11 @@
+             }
+             install(HttpRedirect) {
+                 checkHttpMethod = false
+-                allowHttpsDowngrade = true
++                allowHttpsDowngrade = false
+             }
+             install(Logging) {
+                 logger = io.ktor.client.plugins.logging.Logger.DEFAULT
+-                level = LogLevel.ALL
++                level = LogLevel.NONE
+             }
+             install(ContentNegotiation) {
+                 protobuf()
+@@ -251,11 +247,10 @@
+                 val cookie = customCookie ?: this@Ytmusic.cookie
+                 cookie?.let { cookie ->
+                     append("Cookie", cookie)
+-                    if ("SAPISID" !in cookieMap || "__Secure-3PAPISID" !in cookieMap) return@let
+-                    val currentTime = now().toInstant(TimeZone.currentSystemDefault()).epochSeconds / 1000
+-                    val sapisidCookie = cookieMap["SAPISID"] ?: cookieMap["__Secure-3PAPISID"]
++                    val requestCookies = parseCookieString(cookie)
++                    val sapisidCookie = requestCookies["SAPISID"] ?: requestCookies["__Secure-3PAPISID"] ?: requestCookies["__Secure-1PAPISID"] ?: return@let
++                    val currentTime = now().toInstant(TimeZone.currentSystemDefault()).epochSeconds
+                     val sapisidHash = sha1("$currentTime $sapisidCookie https://music.youtube.com")
+-                    Logger.d(TAG, "SAPI SID Hash: SAPISIDHASH ${currentTime}_$sapisidHash")
+                     append("Authorization", "SAPISIDHASH ${currentTime}_$sapisidHash")
+                 }
+             }
+@@ -267,11 +262,9 @@
+     @OptIn(ExperimentalTime::class)
+     internal fun getAuthorizationHeader(): String? =
+         cookie?.let { cookie ->
+-            if ("SAPISID" !in cookieMap || "__Secure-3PAPISID" !in cookieMap) null
+-            val currentTime = now().toInstant(TimeZone.currentSystemDefault()).epochSeconds / 1000
+-            val sapisidCookie = cookieMap["SAPISID"] ?: cookieMap["__Secure-3PAPISID"]
++            val sapisidCookie = cookieMap["SAPISID"] ?: cookieMap["__Secure-3PAPISID"] ?: cookieMap["__Secure-1PAPISID"] ?: return@let null
++            val currentTime = now().toInstant(TimeZone.currentSystemDefault()).epochSeconds
+             val sapisidHash = sha1("$currentTime $sapisidCookie https://music.youtube.com")
+-            Logger.d(TAG, "SAPI SID Hash: SAPISIDHASH ${currentTime}_$sapisidHash")
+             "SAPISIDHASH ${currentTime}_$sapisidHash"
+         }
+ 
+diff --git a/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/YouTube.kt b/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/YouTube.kt
+--- a/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/YouTube.kt
++++ b/service/kotlinYtmusicScraper/src/commonMain/kotlin/com/maxrave/kotlinytmusicscraper/YouTube.kt
+@@ -1997,7 +1997,6 @@
+                     .bodyAsText()
+                     .removePrefix(")]}'\n")
+             val accountSwitcherEndpointResponse = ytMusic.normalJson.decodeFromString<AccountSwitcherEndpointResponse>(res)
+-            Logger.d(TAG, "Account List Response: $accountSwitcherEndpointResponse")
+             accountSwitcherEndpointResponse.toListAccountInfo()
+         }
+ 
+diff --git a/data/src/commonMain/kotlin/com/maxrave/data/repository/AccountRepositoryImpl.kt b/data/src/commonMain/kotlin/com/maxrave/data/repository/AccountRepositoryImpl.kt
+--- a/data/src/commonMain/kotlin/com/maxrave/data/repository/AccountRepositoryImpl.kt
++++ b/data/src/commonMain/kotlin/com/maxrave/data/repository/AccountRepositoryImpl.kt
+@@ -8,7 +8,6 @@
+ import com.maxrave.kotlinytmusicscraper.YouTube
+ import com.maxrave.logger.Logger
+ import kotlinx.coroutines.Dispatchers
+-import kotlinx.coroutines.delay
+ import kotlinx.coroutines.flow.Flow
+ import kotlinx.coroutines.flow.flow
+ import kotlinx.coroutines.flow.flowOn
+@@ -24,14 +23,12 @@
+ 
+     override fun getAccountInfo(cookie: String): Flow<List<AccountInfo>> =
+         flow {
+-            youTube.cookie = cookie
+-            delay(1000)
+             youTube
+                 .getAccountListWithPageId(cookie)
+                 .onSuccess {
+                     emit(it.map { account -> account.toDomainAccountInfo() })
+                 }.onFailure {
+-                    Logger.e(TAG, "getAccountInfo: ${it.message}", it)
++                    Logger.w(TAG, "Music account verification failed")
+                     emit(emptyList())
+                 }
+         }.flowOn(Dispatchers.IO)

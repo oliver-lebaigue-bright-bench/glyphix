@@ -273,12 +273,15 @@
                                                 <RadioButton x:Name="RbDesktopOnly" GroupName="SyncDirection" Content="Desktop Only" IsChecked="True" Classes="m3-conn m3-conn-right" Margin="2,0,0,0" IsCheckedChanged="SyncDir_Checked"/>
                                             </UniformGrid>
 
+                                            <TextBlock x:Name="LegacyNetworkNotice" IsVisible="False"
+                                                       Text="Trusted private LAN only. Legacy UDP sends raw audio without encryption or peer authentication. Start only when you intend to share, and use Stop to disconnect."
+                                                       Classes="m3-setting-sub" TextWrapping="Wrap" Margin="0,0,0,12"/>
                                             <!-- Mode A: Phone -> PC -->
                                             <Border x:Name="PcIpBox" Classes="m3-inner" IsVisible="False">
                                                 <DockPanel>
                                                     <Button x:Name="CopyIpBtn" DockPanel.Dock="Right" Content="Copy IP" Classes="m3-tonal" MinWidth="84" Height="34" VerticalAlignment="Center" Click="CopyIp_Click"/>
                                                     <StackPanel VerticalAlignment="Center">
-                                                        <TextBlock Text="LISTENER ADDRESS // UDP 12347" Classes="m3-caption" FontSize="9.5"/>
+                                                        <TextBlock Text="PRIVATE LAN LISTENER // UDP 12347" Classes="m3-caption" FontSize="9.5"/>
                                                         <TextBlock x:Name="PcIpText" Text="127.0.0.1 : 12347" FontFamily="{StaticResource NTypeFont}" FontSize="16" FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" Margin="0,4,0,0"/>
                                                     </StackPanel>
                                                 </DockPanel>
@@ -295,7 +298,7 @@
 
                                             <!-- Mode B: PC -> Phone -->
                                             <StackPanel x:Name="PhoneIpBox" IsVisible="False">
-                                                <TextBlock Text="NOTHING PHONE IP ADDRESS" Classes="m3-caption" FontSize="9.5" Margin="0,0,0,6"/>
+                                                <TextBlock Text="PRIVATE PHONE IPV4 ADDRESS" Classes="m3-caption" FontSize="9.5" Margin="0,0,0,6"/>
                                                 <Grid ColumnDefinitions="*,Auto">
                                                     <TextBox x:Name="PhoneIpEntry" Grid.Column="0" Height="42" Margin="0,0,8,0" Classes="m3-input" Watermark="Enter Phone IP (e.g. 192.168.1.55)" TextChanged="PhoneIpEntry_TextChanged"/>
                                                     <Button x:Name="DiscoverBtn" Grid.Column="1" Content="Discover" MinWidth="96" Height="42" Classes="m3-tonal" Click="Discover_Click"/>

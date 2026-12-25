@@ -1,3 +1,6 @@
-
 # Unified patch context uses a literal leading space for empty source lines.
 simpmusic-integration/patches/*.patch -whitespace
+exectuables/*.apk filter=lfs diff=lfs merge=lfs -text
+exectuables/*.exe filter=lfs diff=lfs merge=lfs -text
+exectuables/*.dmg filter=lfs diff=lfs merge=lfs -text
+exectuables/*.deb filter=lfs diff=lfs merge=lfs -text

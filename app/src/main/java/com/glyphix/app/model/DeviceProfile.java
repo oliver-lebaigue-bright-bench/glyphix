@@ -100,7 +100,7 @@ public final class DeviceProfile {
             case DEVICE_NP4A -> 6;
             case DEVICE_NP4APRO -> 169;
             case DEVICE_NP3 -> 625;
-            case DEVICE_NP4B -> 5;
+            case DEVICE_NP4B -> 4;
             default -> 0;
         };
     }

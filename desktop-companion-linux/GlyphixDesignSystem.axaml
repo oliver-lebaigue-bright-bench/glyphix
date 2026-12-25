@@ -3,9 +3,9 @@
 
     <Styles.Resources>
         <!-- ==================== FONTS ==================== -->
-        <FontFamily x:Key="DisplayFont">avares://GlyphixDesktopCompanion/Assets/Fonts#NType 82</FontFamily>
-        <FontFamily x:Key="NTypeFont">avares://GlyphixDesktopCompanion/Assets/Fonts#NType 82</FontFamily>
-        <FontFamily x:Key="RondanaFont">avares://GlyphixDesktopCompanion/Assets/Fonts#Rondana</FontFamily>
+        <FontFamily x:Key="DisplayFont">Inter</FontFamily>
+        <FontFamily x:Key="NTypeFont">monospace</FontFamily>
+        <FontFamily x:Key="RondanaFont">Inter</FontFamily>
         <FontFamily x:Key="AppFontFamily">Inter, Ubuntu, Noto Sans, Segoe UI, sans-serif</FontFamily>
         <FontFamily x:Key="MonoFont">JetBrains Mono, Cascadia Mono, Ubuntu Mono, Consolas, monospace</FontFamily>
 

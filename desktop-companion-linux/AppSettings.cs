@@ -114,7 +114,9 @@ namespace GlyphixDesktopCompanion
                         loaded.MouseEffectDisplay = string.IsNullOrWhiteSpace(loaded.MouseEffectDisplay) ? "Audio Pulse" : loaded.MouseEffectDisplay;
                         loaded.MouseCustomHex = string.IsNullOrWhiteSpace(loaded.MouseCustomHex) ? "#D5FC2D" : loaded.MouseCustomHex;
                         if (string.IsNullOrWhiteSpace(loaded.FontName) ||
-                            string.Equals(loaded.FontName, "NDot", StringComparison.OrdinalIgnoreCase))
+                            string.Equals(loaded.FontName, "NDot", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(loaded.FontName, "NType", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(loaded.FontName, "Rondana", StringComparison.OrdinalIgnoreCase))
                         {
                             loaded.FontName = "Inter";
                         }

@@ -131,8 +131,8 @@ namespace GlyphixDesktopCompanion
         /// </summary>
         public void ProcessIncomingPcm16(byte[] buffer, int length, int sampleRate = TargetSampleRate)
         {
+            if (buffer == null || length > buffer.Length || !LocalPcmPolicy.IsPcmLength(length)) return;
             int sampleCount = length / 2;
-            if (sampleCount <= 0) return;
 
             float[] mono = new float[sampleCount];
             for (int i = 0; i < sampleCount; i++)

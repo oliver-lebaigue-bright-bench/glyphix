@@ -229,7 +229,7 @@ fun AudioScreen(
             }
             if (status == PackageManager.PERMISSION_GRANTED) {
                 onAutoDeviceToggle(true)
-            } else {
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 permissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
             }
         } else {
@@ -1982,7 +1982,7 @@ fun DesktopCompanionStatusCard(
                                     text = if (isPcStreamingActive)
                                         "Streaming active • $pcPacketsSent packets sent"
                                     else
-                                        "Streams phone music to PC OpenRGB via UDP",
+                                        "Sends unencrypted audio to a private PC address. Use trusted Wi-Fi only.",
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         fontSize = 11.sp,
                                         color = if (isPcStreamingActive) Color(0xFF4CAF50) else mockupSubtextColor()

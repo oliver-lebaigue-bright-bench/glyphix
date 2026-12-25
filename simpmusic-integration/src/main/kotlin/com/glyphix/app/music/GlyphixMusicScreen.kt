@@ -435,7 +435,7 @@ private fun DiscoverContent(
         contentPadding = PaddingValues(top = 6.dp, bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        // Unified Google Sign-In prompt when guest
+        // Optional music-service session prompt; independent of the Glyphix account.
         if (!googleAccount.isSignedIn) {
             item(key = "google_signin_prompt") {
                 Surface(
@@ -461,12 +461,12 @@ private fun DiscoverContent(
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Sign in with Google",
+                                text = "Connect music session",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                 color = mockupTextColor(),
                             )
                             Text(
-                                text = "Syncs your mixes across Glyphix, JusPlayer & SimpMusic",
+                                text = "Local music-service session; Glyphix account is separate",
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                                 color = mockupSubtextColor(),
                                 maxLines = 1,

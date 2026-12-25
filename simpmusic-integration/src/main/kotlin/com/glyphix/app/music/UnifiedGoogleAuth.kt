@@ -3,9 +3,13 @@ package com.glyphix.app.music
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.util.Log
+import android.graphics.Bitmap
+import android.net.http.SslError
 import android.webkit.CookieManager
-import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
+import android.view.ViewGroup
+import android.webkit.SslErrorHandler
+import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -17,7 +21,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -27,9 +30,9 @@ import androidx.core.content.edit
 import androidx.datastore.preferences.core.edit
 import com.glyphix.app.ui.MainViewModel
 import com.glyphix.app.ui.NDot55FontFamily
-import com.maxrave.domain.data.entities.GoogleAccountEntity
 import com.maxrave.domain.manager.DataStoreManager
 import com.maxrave.domain.repository.AccountRepository
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,9 +40,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.lastOrNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.rukamori.archivetune.constants.AccountChannelHandleKey
 import moe.rukamori.archivetune.constants.AccountEmailKey
 import moe.rukamori.archivetune.constants.AccountNameKey
@@ -51,277 +56,234 @@ import moe.rukamori.archivetune.innertube.YouTube
 import moe.rukamori.archivetune.utils.dataStore
 
 /**
- * Single Unified Google Sign-In shared across Glyphix, JusPlayer, and SimpMusic.
- * Signing in once syncs YouTube Music cookies, visitor data, and Google account identity
- * into BOTH music engines and Glyphix's profile without any Play Services SHA-1 mismatch errors.
+ * Optional, explicitly connected local music-service sessions, not Google/Firebase identity.
+ * Each music engine keeps only its existing active session; no third unified cookie store
+ * or copied account credential records. Never forwards cookies to Glyphix/Firebase.
  */
 class UnifiedGoogleAuthManager(
-    private val context: Context,
+    context: Context,
     private val simpDataStore: () -> DataStoreManager,
     private val simpAccountRepo: () -> AccountRepository,
 ) {
     companion object {
-        private const val TAG = "GlyphixUnifiedAuth"
-        private const val PREFS = "glyphix_unified_google_auth"
-        private const val KEY_SIGNED_IN = "signed_in"
-        private const val KEY_NAME = "name"
-        private const val KEY_EMAIL = "email"
-        private const val KEY_AVATAR = "avatar"
-        private const val KEY_COOKIE = "cookie"
-        private const val KEY_VISITOR_DATA = "visitor_data"
-        private const val KEY_DATA_SYNC_ID = "data_sync_id"
+        private const val LEGACY_PREFS = "glyphix_unified_google_auth"
         private const val GOOGLE_LOGIN_URL =
             "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fmusic.youtube.com"
-        private val COOKIE_URLS = listOf(
-            "https://music.youtube.com",
-            "https://www.youtube.com",
-            "https://youtube.com",
-        )
     }
 
+    private val context = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val prefs by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
-
-    private val _account = MutableStateFlow(loadSavedAccount())
+    private val changes = Mutex()
+    private val generation = AtomicLong(0)
+    private val _account = MutableStateFlow(UnifiedGoogleAccount())
     val account: StateFlow<UnifiedGoogleAccount> = _account.asStateFlow()
-
     private val _showLoginDialog = MutableStateFlow(false)
     val showLoginDialog: StateFlow<Boolean> = _showLoginDialog.asStateFlow()
-
     private val _syncMessage = MutableStateFlow<String?>(null)
     val syncMessage: StateFlow<String?> = _syncMessage.asStateFlow()
 
     init {
-        // Reconcile any existing session across JusPlayer and SimpMusic on startup
         scope.launch {
-            reconcileExistingSession()
+            changes.withLock {
+                // Remove the redundant legacy unified copy without exposing its contents.
+                context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE).edit { clear() }
+                refreshSavedSessions()
+            }
         }
     }
 
-    private fun loadSavedAccount(): UnifiedGoogleAccount {
-        val signedIn = prefs.getBoolean(KEY_SIGNED_IN, false)
-        return UnifiedGoogleAccount(
-            isSignedIn = signedIn,
-            displayName = prefs.getString(KEY_NAME, null),
-            email = prefs.getString(KEY_EMAIL, null),
-            avatarUrl = prefs.getString(KEY_AVATAR, null),
-            isMusicSynced = signedIn && !prefs.getString(KEY_COOKIE, null).isNullOrBlank(),
-        )
-    }
-
     fun openLogin() {
+        generation.incrementAndGet()
+        _syncMessage.value = null
         _showLoginDialog.value = true
     }
 
     fun dismissLogin() {
+        generation.incrementAndGet()
         _showLoginDialog.value = false
     }
 
-    fun clearSyncMessage() {
-        _syncMessage.value = null
+    fun clearSyncMessage() { _syncMessage.value = null }
+
+    private suspend fun publish(account: UnifiedGoogleAccount) {
+        _account.value = account
+        withContext(Dispatchers.Main) {
+            // MainViewModel treats this only as a music UI signal, not as Firebase login.
+            MainViewModel.instance?.onUnifiedGoogleAccountUpdated(account)
+        }
     }
 
-    /** If either SimpMusic or JusPlayer already has a Google cookie, mirror it to both & Glyphix. */
-    private suspend fun reconcileExistingSession() {
-        runCatching {
-            val savedCookie = prefs.getString(KEY_COOKIE, null)?.takeIf { it.contains("SAPISID=") }
-            val jpPrefs = context.dataStore.data.first()
-            val jpCookie = jpPrefs[InnerTubeCookieKey]?.takeIf { it.contains("SAPISID=") }
-            val smCookie = runCatching { simpDataStore().cookie.first() }.getOrNull()?.takeIf { it.contains("SAPISID=") }
+    /** Startup checks only what is locally saved. No provider calls or cross-engine copying. */
+    private suspend fun refreshSavedSessions() {
+        val jp = runCatching { context.dataStore.data.first() }.getOrNull()
+        val jpCookie = MusicSessionPolicy.scopedSessionCookies(jp?.get(InnerTubeCookieKey))
+        val smCookie = MusicSessionPolicy.scopedSessionCookies(
+            runCatching { simpDataStore().cookie.first() }.getOrNull()
+        )
+        publish(UnifiedGoogleAccount(
+            isSignedIn = jpCookie != null || smCookie != null,
+            displayName = if (jpCookie != null) jp?.get(AccountNameKey)?.take(100) else null,
+            isMusicSynced = jpCookie != null && jpCookie == smCookie,
+        ))
+    }
 
-            val bestCookie = savedCookie ?: smCookie ?: jpCookie
-            if (!bestCookie.isNullOrBlank()) {
-                val visitor = prefs.getString(KEY_VISITOR_DATA, null)
-                    ?: jpPrefs[VisitorDataKey]
-                    ?: runCatching { simpDataStore().visitorData.first() }.getOrNull()
-                val syncId = prefs.getString(KEY_DATA_SYNC_ID, null)
-                    ?: jpPrefs[DataSyncIdKey]
-                    ?: runCatching { simpDataStore().dataSyncId.first() }.getOrNull()
-
-                // Apply into JusPlayer runtime immediately
-                YouTube.cookie = bestCookie
-                if (!visitor.isNullOrBlank()) YouTube.visitorData = visitor
-                if (!syncId.isNullOrBlank()) YouTube.dataSyncId = syncId
-
-                // Ensure both engines hold the exact same session
-                if (jpCookie != bestCookie || smCookie != bestCookie || savedCookie == null) {
-                    applySessionToBothEngines(bestCookie, visitor, syncId, notifyUi = false)
-                } else {
-                    withContext(Dispatchers.Main) {
-                        MainViewModel.instance?.onUnifiedGoogleAccountUpdated(_account.value)
-                    }
+    private fun connectMusicSession(cookie: String, onComplete: (Boolean) -> Unit) {
+        val request = generation.get()
+        scope.launch {
+            var success = false
+            try {
+                changes.withLock {
+                    if (generation.get() == request) success = applyVerifiedSession(cookie, request)
+                }
+            } catch (_: Exception) {
+                _syncMessage.value = "Could not connect music sessions. Existing or guest playback is still available."
+            }
+            withContext(Dispatchers.Main) {
+                if (generation.get() == request) {
+                    if (success) _showLoginDialog.value = false
+                    onComplete(success)
                 }
             }
-        }.onFailure {
-            Log.w(TAG, "Reconcile existing Google session skipped", it)
         }
     }
 
-    fun onWebSessionCaptured(
-        cookie: String,
-        visitorData: String?,
-        dataSyncId: String?,
-        onComplete: () -> Unit,
-    ) {
-        scope.launch {
-            applySessionToBothEngines(cookie, visitorData, dataSyncId, notifyUi = true)
-            withContext(Dispatchers.Main) {
-                _showLoginDialog.value = false
-                onComplete()
-            }
+    private suspend fun applyVerifiedSession(raw: String, request: Long): Boolean {
+        val cookie = MusicSessionPolicy.scopedSessionCookies(raw) ?: return false
+        // Verify, then restore the temporary runtime state until persistence is confirmed.
+        val oldCookie = YouTube.cookie
+        val oldVisitor = YouTube.visitorData
+        val oldSync = YouTube.dataSyncId
+        val jpInfo = try {
+            YouTube.cookie = cookie
+            YouTube.visitorData = null
+            YouTube.dataSyncId = null
+            withTimeoutOrNull(12_000) { YouTube.accountInfo().getOrNull() }
+                ?.takeIf { it.name.isNotBlank() }
+        } finally {
+            YouTube.cookie = oldCookie
+            YouTube.visitorData = oldVisitor
+            YouTube.dataSyncId = oldSync
         }
-    }
 
-    private suspend fun applySessionToBothEngines(
-        cookie: String,
-        visitorData: String?,
-        dataSyncId: String?,
-        notifyUi: Boolean,
-    ) {
-        // 1. Activate cookie on JusPlayer InnerTube client and fetch Google profile info
-        YouTube.cookie = cookie
-        if (!visitorData.isNullOrBlank()) YouTube.visitorData = visitorData
-        if (!dataSyncId.isNullOrBlank()) YouTube.dataSyncId = dataSyncId
+        // SimpMusic account lookup is request-scoped in our pinned upstream patch.
+        val smAccounts = withTimeoutOrNull(12_000) {
+            runCatching { simpAccountRepo().getAccountInfo(cookie).first() }.getOrNull()
+        }.orEmpty().filter { it.name.isNotBlank() && it.email.isNotBlank() }
+        val jpEmail = jpInfo?.email?.takeIf { it.isNotBlank() }
+        val smPrimary = if (jpEmail != null) {
+            smAccounts.firstOrNull { it.email.equals(jpEmail, ignoreCase = true) }
+        } else smAccounts.singleOrNull()
 
-        val jpInfo = runCatching { YouTube.accountInfo().getOrNull() }.getOrNull()
-        val smAccounts = runCatching { simpAccountRepo().getAccountInfo(cookie).lastOrNull() }.getOrNull().orEmpty()
-        val smPrimary = smAccounts.firstOrNull()
+        if (generation.get() != request) return false
+        if (jpInfo == null && smPrimary == null) {
+            _syncMessage.value = "Music service verification failed or multiple accounts were ambiguous. No session was saved."
+            return false
+        }
 
-        val displayName = jpInfo?.name?.takeIf { it.isNotBlank() }
-            ?: smPrimary?.name?.takeIf { it.isNotBlank() }
-            ?: prefs.getString(KEY_NAME, null)
-            ?: "Google Account"
-        val email = jpInfo?.email?.takeIf { it.isNotBlank() }
-            ?: smPrimary?.email?.takeIf { it.isNotBlank() }
-            ?: prefs.getString(KEY_EMAIL, null)
-        val avatar = jpInfo?.thumbnailUrl?.takeIf { it.isNotBlank() }
-            ?: smPrimary?.thumbnails?.lastOrNull()?.url?.takeIf { it.isNotBlank() }
-            ?: prefs.getString(KEY_AVATAR, null)
-        val handle = jpInfo?.channelHandle.orEmpty()
-
-        // 2. Persist into JusPlayer DataStore
-        runCatching {
+        val jpSaved = jpInfo != null && runCatching {
             context.dataStore.edit { settings ->
                 settings[InnerTubeCookieKey] = cookie
-                if (!visitorData.isNullOrBlank()) settings[VisitorDataKey] = visitorData
-                if (!dataSyncId.isNullOrBlank()) settings[DataSyncIdKey] = dataSyncId
-                settings[AccountNameKey] = displayName
-                if (!email.isNullOrBlank()) settings[AccountEmailKey] = email
-                if (handle.isNotBlank()) settings[AccountChannelHandleKey] = handle
+                settings.remove(VisitorDataKey)
+                settings.remove(DataSyncIdKey)
+                settings[AccountNameKey] = jpInfo.name.take(100)
+                settings.remove(AccountEmailKey)
+                settings.remove(AccountChannelHandleKey)
+                // Enable this only after a provider response verifies the session.
                 settings[UseLoginForBrowse] = true
             }
-        }.onFailure { Log.w(TAG, "Failed saving JusPlayer auth", it) }
+            YouTube.cookie = cookie
+            YouTube.visitorData = null
+            YouTube.dataSyncId = null
+        }.isSuccess
 
-        // 3. Persist into SimpMusic DataStore & AccountRepository
-        runCatching {
+        // Save a single active SimpMusic session; do not copy credentials into per-account rows.
+        val smSaved = smPrimary != null && runCatching {
             val ds = simpDataStore()
-            ds.setCookie(cookie, smPrimary?.pageId ?: "", smPrimary?.authUser ?: 0)
+            // Remove stale account-specific identifiers before committing the new session.
+            ds.setVisitorData("")
+            ds.setDataSyncId("")
+            ds.setCookie(cookie, smPrimary.pageId ?: "", smPrimary.authUser)
             ds.setLoggedIn(true)
-            if (!visitorData.isNullOrBlank()) ds.setVisitorData(visitorData)
-            if (!dataSyncId.isNullOrBlank()) ds.setDataSyncId(dataSyncId)
-            ds.putString("AccountName", displayName)
-            ds.putString("AccountThumbUrl", avatar.orEmpty())
-            val repo = simpAccountRepo()
-            smAccounts.forEachIndexed { idx, acc ->
-                runCatching {
-                    repo.insertGoogleAccount(
-                        GoogleAccountEntity(
-                            email = acc.email,
-                            name = acc.name,
-                            thumbnailUrl = acc.thumbnails.lastOrNull()?.url.orEmpty(),
-                            cache = cookie,
-                            isUsed = idx == 0,
-                            netscapeCookie = "",
-                            pageId = acc.pageId,
-                            authUser = acc.authUser,
-                        ),
-                    ).lastOrNull()
-                }
+            runCatching {
+                ds.putString("AccountName", smPrimary.name.take(100))
+                ds.putString("AccountThumbUrl", "")
             }
-        }.onFailure { Log.w(TAG, "Failed saving SimpMusic auth", it) }
+        }.isSuccess
 
-        // 4. Persist unified Glyphix state
-        prefs.edit {
-            putBoolean(KEY_SIGNED_IN, true)
-            putString(KEY_NAME, displayName)
-            putString(KEY_EMAIL, email)
-            putString(KEY_AVATAR, avatar)
-            putString(KEY_COOKIE, cookie)
-            if (!visitorData.isNullOrBlank()) putString(KEY_VISITOR_DATA, visitorData)
-            if (!dataSyncId.isNullOrBlank()) putString(KEY_DATA_SYNC_ID, dataSyncId)
+        if (!jpSaved && !smSaved) {
+            _syncMessage.value = "A music session was verified but could not be saved."
+            refreshSavedSessions()
+            return false
         }
-
-        val updated = UnifiedGoogleAccount(
+        publish(UnifiedGoogleAccount(
             isSignedIn = true,
-            displayName = displayName,
-            email = email,
-            avatarUrl = avatar,
-            isMusicSynced = true,
-        )
-        _account.value = updated
-        if (notifyUi) {
-            _syncMessage.value = "Signed in as $displayName"
-        }
-        withContext(Dispatchers.Main) {
-            MainViewModel.instance?.onUnifiedGoogleAccountUpdated(updated)
-        }
+            displayName = (if (jpSaved) jpInfo?.name else smPrimary?.name)?.take(100),
+            // Do not surface the provider email or avatar outside its own service.
+            isMusicSynced = jpSaved && smSaved,
+        ))
+        _syncMessage.value = if (jpSaved && smSaved) "Music sessions connected locally."
+            else "One music engine connected. The other could not be verified or saved."
+        return true
     }
 
     fun signOut() {
+        generation.incrementAndGet()
+        _showLoginDialog.value = false
         scope.launch {
-            runCatching {
-                YouTube.cookie = null
-                YouTube.dataSyncId = null
-                context.dataStore.edit { settings ->
-                    settings.remove(InnerTubeCookieKey)
-                    settings.remove(DataSyncIdKey)
-                    settings.remove(AccountNameKey)
-                    settings.remove(AccountEmailKey)
-                    settings.remove(AccountChannelHandleKey)
-                    settings[UseLoginForBrowse] = false
-                }
-            }
-            runCatching {
-                val ds = simpDataStore()
-                ds.setCookie("", null)
-                ds.setLoggedIn(false)
-                ds.putString("AccountName", "")
-                ds.putString("AccountThumbUrl", "")
-            }
-            withContext(Dispatchers.Main) {
+            changes.withLock {
+                val jpCookie = runCatching { context.dataStore.data.first()[InnerTubeCookieKey] }.getOrNull()
+                val smCookie = runCatching { simpDataStore().cookie.first() }.getOrNull()
                 runCatching {
-                    val cm = CookieManager.getInstance()
-                    cm.removeAllCookies(null)
-                    cm.flush()
+                    context.dataStore.edit { settings ->
+                        settings.remove(InnerTubeCookieKey)
+                        settings.remove(DataSyncIdKey)
+                        settings.remove(VisitorDataKey)
+                        settings.remove(AccountNameKey)
+                        settings.remove(AccountEmailKey)
+                        settings.remove(AccountChannelHandleKey)
+                        settings[UseLoginForBrowse] = false
+                    }
+                    YouTube.cookie = null
+                    YouTube.visitorData = null
+                    YouTube.dataSyncId = null
                 }
-            }
-            prefs.edit { clear() }
-            val cleared = UnifiedGoogleAccount(isSignedIn = false)
-            _account.value = cleared
-            withContext(Dispatchers.Main) {
-                MainViewModel.instance?.onUnifiedGoogleAccountUpdated(cleared)
+                runCatching {
+                    val ds = simpDataStore()
+                    ds.setLoggedIn(false)
+                    ds.setCookie("", null)
+                    ds.setVisitorData("")
+                    ds.setDataSyncId("")
+                    ds.putString("AccountName", "")
+                    ds.putString("AccountThumbUrl", "")
+                    // Clear only active or duplicate legacy music account rows. Preserve unrelated
+                    // inactive accounts independently saved in the upstream engine.
+                    val repo = simpAccountRepo()
+                    repo.getGoogleAccounts().first().orEmpty().filter { account ->
+                        account.isUsed || (!account.cache.isNullOrBlank() &&
+                            (account.cache == jpCookie || account.cache == smCookie))
+                    }.forEach { repo.deleteGoogleAccount(it.email) }
+                }
+                context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE).edit { clear() }
+                withContext(Dispatchers.Main) { expireMusicCookies() }
+                refreshSavedSessions()
+                _syncMessage.value = if (_account.value.isSignedIn)
+                    "Some local music sessions could not be cleared. Try disconnecting again."
+                else "Music sessions disconnected. Glyphix account is unchanged."
             }
         }
     }
 
-    fun mergeCookies(cookieManager: CookieManager, currentUrl: String?): String? {
-        val pairs = LinkedHashMap<String, String>()
-        val urls = buildList {
-            if (!currentUrl.isNullOrBlank()) add(currentUrl)
-            addAll(COOKIE_URLS)
-        }
-        urls.forEach { url ->
-            val raw = runCatching { cookieManager.getCookie(url) }.getOrNull() ?: return@forEach
-            raw.split(";").forEach { part ->
-                val idx = part.indexOf('=')
-                if (idx > 0) {
-                    val k = part.substring(0, idx).trim()
-                    val v = part.substring(idx + 1).trim()
-                    if (k.isNotEmpty() && v.isNotEmpty()) pairs[k] = v
-                }
+    /** Limit removal to known music cookies, never blanket-delete all WebView cookies or Google auth. */
+    private fun expireMusicCookies() {
+        val manager = CookieManager.getInstance()
+        MusicSessionPolicy.sessionCookieNames().forEach { name ->
+            runCatching {
+                val expired = "$name=; Max-Age=0; Path=/; Secure"
+                manager.setCookie(MusicSessionPolicy.MUSIC_ORIGIN, expired)
+                manager.setCookie(MusicSessionPolicy.MUSIC_ORIGIN, "$expired; Domain=youtube.com")
             }
         }
-        return pairs.takeIf { it.isNotEmpty() }?.entries?.joinToString("; ") { "${it.key}=${it.value}" }
+        scope.launch { runCatching { manager.flush() } }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -329,103 +291,134 @@ class UnifiedGoogleAuthManager(
     fun LoginDialog(onSignedIn: () -> Unit = {}) {
         val visible by showLoginDialog.collectAsState()
         if (!visible) return
-
+        val message by syncMessage.collectAsState()
         var isFinishing by remember { mutableStateOf(false) }
-        var capturedVisitor by remember { mutableStateOf<String?>(null) }
-        var capturedSyncId by remember { mutableStateOf<String?>(null) }
-        var handled by remember { mutableStateOf(false) }
+        var ready by remember { mutableStateOf(false) }
+        var blocked by remember { mutableStateOf(false) }
+        var renderFailed by remember { mutableStateOf(false) }
+        var webView by remember { mutableStateOf<WebView?>(null) }
+
+        DisposableEffect(Unit) {
+            onDispose {
+                // No retained WebView or JavaScript bridge. Remove only first-party music cookies
+                // best-effort; the Android WebView cookie store is shared within the application.
+                webView?.stopLoading()
+                webView?.destroy()
+                expireMusicCookies()
+            }
+        }
 
         Dialog(
             onDismissRequest = { dismissLogin() },
-            properties = DialogProperties(
-                usePlatformDefaultWidth = false,
-                decorFitsSystemWindows = false,
-            ),
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-                    .statusBarsPadding()
-                    .navigationBarsPadding(),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = { dismissLogin() }) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Close")
+            Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                .statusBarsPadding().navigationBarsPadding()) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { dismissLogin() }) { Icon(Icons.Rounded.Close, contentDescription = "Close") }
+                    Column(Modifier.weight(1f)) {
+                        Text("CONNECT MUSIC SESSION", style = MaterialTheme.typography.titleSmall.copy(
+                            fontFamily = NDot55FontFamily, letterSpacing = 1.5.sp))
+                        Text("JusPlayer and SimpMusic only. This is not a Glyphix account login.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "GOOGLE SIGN IN",
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontFamily = NDot55FontFamily,
-                                letterSpacing = 1.5.sp,
-                            ),
-                        )
-                        Text(
-                            text = "Syncs Glyphix, JusPlayer & SimpMusic together",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (isFinishing) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    }
+                    if (isFinishing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    AndroidView(
+                Text("If the provider blocks this embedded sign-in, close it and use guest or local playback. No browser identity is imitated.",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
+                if (blocked) Text("A navigation outside the supported secure music sign-in pages was blocked.",
+                    Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall)
+                if (!message.isNullOrBlank()) Text(message.orEmpty(), Modifier.padding(horizontal = 16.dp),
+                    style = MaterialTheme.typography.bodySmall)
+                HorizontalDivider()
+                Button(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    enabled = ready && !isFinishing,
+                    onClick = {
+                        // Only an explicit tap on a verified first-party music origin can connect.
+                        val current = webView?.url
+                        val cookie = if (MusicSessionPolicy.isMusicOrigin(current))
+                            MusicSessionPolicy.scopedSessionCookies(
+                                CookieManager.getInstance().getCookie(MusicSessionPolicy.MUSIC_ORIGIN))
+                            else null
+                        ready = cookie != null
+                        if (cookie != null) {
+                            isFinishing = true
+                            clearSyncMessage()
+                            connectMusicSession(cookie) { success ->
+                                isFinishing = false
+                                if (success) onSignedIn()
+                            }
+                        }
+                    }
+                ) { Text("Connect music session on this device") }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    if (renderFailed) {
+                        Text("The sign-in page stopped unexpectedly. Close this window and retry when ready.", Modifier.padding(16.dp))
+                    } else AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
                             WebView(ctx).apply {
-                                val cm = CookieManager.getInstance()
-                                cm.setAcceptCookie(true)
-                                cm.setAcceptThirdPartyCookies(this, true)
+                                webView = this
+                                CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
                                 settings.apply {
                                     javaScriptEnabled = true
                                     domStorageEnabled = true
                                     allowFileAccess = false
                                     allowContentAccess = false
+                                    @Suppress("DEPRECATION")
+                                    allowFileAccessFromFileURLs = false
+                                    @Suppress("DEPRECATION")
+                                    allowUniversalAccessFromFileURLs = false
                                     mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                    cacheMode = WebSettings.LOAD_NO_CACHE
+                                    javaScriptCanOpenWindowsAutomatically = false
+                                    setSupportMultipleWindows(false)
+                                    mediaPlaybackRequiresUserGesture = true
+                                    safeBrowsingEnabled = true
                                 }
-                                addJavascriptInterface(
-                                    object {
-                                        @JavascriptInterface
-                                        fun onVisitor(v: String?) {
-                                            if (!v.isNullOrBlank()) capturedVisitor = v
-                                        }
-
-                                        @JavascriptInterface
-                                        fun onSyncId(d: String?) {
-                                            if (!d.isNullOrBlank()) capturedSyncId = d
-                                        }
-                                    },
-                                    "GlyphixAuth",
-                                )
                                 webViewClient = object : WebViewClient() {
+                                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                        val permitted = MusicSessionPolicy.permitsNavigation(request.url.toString())
+                                        if (!permitted && request.isForMainFrame) { ready = false; blocked = true }
+                                        return !permitted
+                                    }
+
+                                    override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                                        super.onPageStarted(view, url, favicon)
+                                        ready = false
+                                        if (!MusicSessionPolicy.permitsNavigation(url)) {
+                                            blocked = true
+                                            view.stopLoading()
+                                        }
+                                    }
+
                                     override fun onPageFinished(view: WebView, url: String?) {
                                         super.onPageFinished(view, url)
-                                        val isYtMusic = url?.contains("music.youtube.com", ignoreCase = true) == true
-                                        if (isYtMusic) {
-                                            view.evaluateJavascript(
-                                                "(function(){try{var c=window.ytcfg;if(c&&c.get){var v=c.get('VISITOR_DATA');if(v)GlyphixAuth.onVisitor(v);var d=c.get('DATASYNC_ID');if(d)GlyphixAuth.onSyncId(d);}}catch(e){}})()",
-                                                null,
-                                            )
+                                        if (MusicSessionPolicy.isMusicOrigin(url) &&
+                                            MusicSessionPolicy.isMusicOrigin(view.url)) {
+                                            val manager = CookieManager.getInstance()
+                                            ready = MusicSessionPolicy.scopedSessionCookies(
+                                                manager.getCookie(MusicSessionPolicy.MUSIC_ORIGIN)
+                                            ) != null
                                         }
-                                        val merged = mergeCookies(cm, url)
-                                        if (!handled && isYtMusic && merged != null && merged.contains("SAPISID=")) {
-                                            handled = true
-                                            isFinishing = true
-                                            cm.flush()
-                                            onWebSessionCaptured(merged, capturedVisitor, capturedSyncId, onSignedIn)
-                                        }
+                                    }
+
+                                    override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                                        ready = false
+                                        renderFailed = true
+                                        if (webView === view) webView = null
+                                        (view.parent as? ViewGroup)?.removeView(view)
+                                        view.destroy()
+                                        return true
+                                    }
+
+                                    override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
+                                        ready = false
+                                        blocked = true
+                                        handler.cancel()
                                     }
                                 }
                                 loadUrl(GOOGLE_LOGIN_URL)

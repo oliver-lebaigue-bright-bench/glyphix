@@ -13,6 +13,8 @@ public class ReleaseVersionTest {
         check(false,"1.01.0","1.0.0"); check(false,"1.0.0-01","1.0.0-0");
         check(true,"1.0.0-beta","1.0.0-alpha"); check(true,"1.0.0-rc.1.debug","1.0.0-rc.1");
         check(false,"1.0.0","garbage"); check(true,"1.0.0-alpha.beta","1.0.0-alpha.1");
+        if (!ReleaseVersion.isStable("v1.0.0") || ReleaseVersion.isStable("1.0.0-rc.2") || ReleaseVersion.isStable("invalid")) throw new AssertionError("stable release filtering");
+        checks += 3;
         System.out.println(checks + " release version checks passed");
     }
 }

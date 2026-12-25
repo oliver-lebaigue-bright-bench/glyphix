@@ -5,12 +5,15 @@ import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 
 import androidx.annotation.Nullable;
 
 import com.glyphix.app.model.TorchMode;
+import com.glyphix.app.logic.safety.TorchSessionConsent;
 
 import java.util.Arrays;
 import java.util.Objects;
@@ -30,7 +33,6 @@ public final class FlashlightEngine {
     private boolean hasTorchStrength;
     private int maxTorchStrength = 1;
     private int detectedMaxTorchStrength = 1;
-    private boolean forceMultiIntensity = false;
 
     private TorchMode torchMode = TorchMode.AMPLITUDE;
 
@@ -50,6 +52,8 @@ public final class FlashlightEngine {
     private int lastLevel = -1;
     private final com.glyphix.app.logic.safety.TorchSafetyLimiter safetyLimiter = new com.glyphix.app.logic.safety.TorchSafetyLimiter();
     private boolean torchActive = false;
+    private final Handler offRetryHandler = new Handler(Looper.getMainLooper());
+    private int offRetryGeneration;
     private float smoothedIntensity = 0f;
     private float prevTarget = 0f;
 
@@ -66,6 +70,7 @@ public final class FlashlightEngine {
             return 1;
         }
 
+        if (Build.VERSION.SDK_INT < 33) return 1;
         int maxStrength = 1;
         try {
             for (String id : manager.getCameraIdList()) {
@@ -87,27 +92,21 @@ public final class FlashlightEngine {
     }
 
     public synchronized int getTorchIntensityLevels() {
-        return (hasTorchStrength || forceMultiIntensity) ? Math.max(1, maxTorchStrength) : 1;
+        return hasVariableTorchStrength() ? Math.max(1, detectedMaxTorchStrength) : 1;
     }
 
     public synchronized int getCurrentLevel() {
-        return lastLevel;
+        return Math.max(0, lastLevel);
     }
 
     public synchronized boolean hasVariableTorchStrength() {
-        return (hasTorchStrength || forceMultiIntensity) && maxTorchStrength > 1;
+        return Build.VERSION.SDK_INT >= 33 && hasTorchStrength && detectedMaxTorchStrength > 1;
     }
 
     public synchronized void setForceMultiIntensity(boolean force) {
-        this.forceMultiIntensity = force;
-        if (force) {
-            if (maxTorchStrength <= 1) {
-                maxTorchStrength = 255;
-            }
-        } else {
-            maxTorchStrength = detectedMaxTorchStrength;
-            hasTorchStrength = detectedMaxTorchStrength > 1;
-        }
+        // Compatibility with old settings: never invent unsupported brightness steps.
+        maxTorchStrength = detectedMaxTorchStrength;
+        hasTorchStrength = detectedMaxTorchStrength > 1 && Build.VERSION.SDK_INT >= 33;
     }
 
     private void initCamera() {
@@ -358,12 +357,27 @@ public final class FlashlightEngine {
     }
 
     public synchronized void stopFlashlight() {
+        int generation = ++offRetryGeneration;
         stopFlashlightInternal();
         beatFlashStartMs = 0L;
+        if (torchActive && !TorchSessionConsent.isAllowed()) retryOff(generation, 3);
+    }
+
+    /** Brief, bounded off retries only after a revoked session. Never turn on here. */
+    private void retryOff(int generation, int remaining) {
+        offRetryHandler.postDelayed(() -> {
+            synchronized (FlashlightEngine.this) {
+                if (generation != offRetryGeneration || TorchSessionConsent.isAllowed() || !torchActive) return;
+                stopFlashlightInternal();
+                if (torchActive && remaining > 1) retryOff(generation, remaining - 1);
+            }
+        }, 250L);
     }
 
     private void submitTorchLevel(int level) {
         if (cameraId == null) return;
+        // The shared process grant also blocks a frame already queued when the user stops.
+        if (!TorchSessionConsent.isAllowed()) { stopFlashlightInternal(); return; }
         boolean variable = hasTorchStrength && detectedMaxTorchStrength > 1 && Build.VERSION.SDK_INT >= 33;
         int safeLevel = variable
                 ? com.glyphix.app.logic.safety.TorchSafetyLimiter.capStrength(level, detectedMaxTorchStrength)
@@ -380,7 +394,8 @@ public final class FlashlightEngine {
             // Never substitute a full-power flash for a failed dimmed request. Attempt off.
             Log.w(TAG, "Torch request failed; stopping output", e);
             torchActive = true;
-            stopFlashlightInternal();
+            TorchSessionConsent.revoke();
+            stopFlashlight();
         }
     }
 

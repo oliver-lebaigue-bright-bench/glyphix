@@ -1,0 +1,104 @@
+name: Glyphix 2 minified release QA (not for distribution)
+on:
+  push:
+    branches: [glyphix-2]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: glyphix-2-minified-qa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  release-qa:
+    if: github.ref == 'refs/heads/glyphix-2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GLYPHIX_RELEASE_STORE_PASSWORD: disposable-qa-only
+      GLYPHIX_RELEASE_KEY_ALIAS: glyphix-qa-only
+      GLYPHIX_RELEASE_KEY_PASSWORD: disposable-qa-only
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '16111833'
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0'
+      - name: Prepare pinned integration
+        run: python3 simpmusic-integration/prepare.py
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Create disposable QA signing identity
+        run: |
+          export GLYPHIX_RELEASE_KEYSTORE="$RUNNER_TEMP/glyphix-qa-only.jks"
+          printf 'GLYPHIX_RELEASE_KEYSTORE=%s\n' "$GLYPHIX_RELEASE_KEYSTORE" >> "$GITHUB_ENV"
+          keytool -genkeypair -noprompt -keystore "$GLYPHIX_RELEASE_KEYSTORE" -storetype PKCS12 -storepass "$GLYPHIX_RELEASE_STORE_PASSWORD" -keypass "$GLYPHIX_RELEASE_KEY_PASSWORD" -alias "$GLYPHIX_RELEASE_KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Glyphix QA ONLY,O=Disposable Test"
+      - name: Compile stable variant with minification and resource shrinking
+        run: bash .simpmusic-build/gradlew -p .simpmusic-build glyphix:assembleRelease -PglyphixStableRelease=true --no-configuration-cache
+      - name: Verify QA binary shape and reject publication
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(app/build/outputs/apk/release/*.apk)
+          test "${#files[@]}" -eq 1
+          apk="${files[0]}"
+          bt="$ANDROID_HOME/build-tools/37.0.0"
+          cert=$(keytool -exportcert -keystore "$GLYPHIX_RELEASE_KEYSTORE" -storepass "$GLYPHIX_RELEASE_STORE_PASSWORD" -alias "$GLYPHIX_RELEASE_KEY_ALIAS" | sha256sum | cut -d' ' -f1)
+          if python3 tools/verify-christmas-apk.py "$apk" --build-tools "$bt" --expected-cert-sha256 "$cert" --expected-version 2.0.0 --expected-version-code 14 > "$RUNNER_TEMP/qa-verification.json"; then
+            echo "QA certificate unexpectedly passed production verification"
+            exit 1
+          fi
+          python3 -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["errors"] == ["Disposable QA signing identity is not eligible."], r["errors"]; print("Stable variant package, version, ABI, signature, and archive checks passed. QA signing identity correctly rejected for distribution.")' "$RUNNER_TEMP/qa-verification.json"
+      - name: Boot isolated AOSP and run minified APK consent smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -d '' apks < <(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' -print0)
+          test "${#apks[@]}" -eq 1
+          sha256sum "${apks[0]}"
+          unzip -Z -1 "${apks[0]}" > "$RUNNER_TEMP/apk-entries.txt"
+          if grep -q '^lib/' "$RUNNER_TEMP/apk-entries.txt"; then
+            grep -q '^lib/x86_64/' "$RUNNER_TEMP/apk-entries.txt" ||
+              { echo "::error::Existing APK has no x86_64 native code for this runner"; exit 1; }
+          fi
+          test -c /dev/kvm
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod 0660 /dev/kvm
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          emu="$ANDROID_HOME/emulator/emulator"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          image='system-images;android-35;default;x86_64'
+          "$sdkmanager" "$image"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/glyphix-android-home"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$avdmanager" create avd --name glyphix-ci --package "$image" --device pixel_2 --path "$ANDROID_AVD_HOME/glyphix-ci.avd" --force
+          test -f "$ANDROID_AVD_HOME/glyphix-ci.ini"
+          "$emu" -list-avds | grep -Fx glyphix-ci
+          "$emu" -avd glyphix-ci -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim \
+            -port 5554 -accel on -memory 2048 -cores 2 -camera-front none -camera-back none -no-audio \
+            > "$RUNNER_TEMP/glyphix-emulator.log" 2>&1 &
+          trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
+          emulator_pid=$!
+          serial=emulator-5554
+          export serial emulator_pid
+          timeout 300 bash -c 'until [ "$(adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = 1 ]; do kill -0 "$emulator_pid" || exit 1; sleep 2; done' ||
+            { tail -100 "$RUNNER_TEMP/glyphix-emulator.log"; exit 1; }
+          adb -s "$serial" root
+          timeout 40 adb -s "$serial" wait-for-device
+          adb -s "$serial" shell wm dismiss-keyguard
+          python3 tests/christmas/android-runtime-smoke.py "$serial" "${apks[0]}"
+      - name: Remove disposable APK and key
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/glyphix-qa-only.jks"
+          rm -f app/build/outputs/apk/release/*.apk

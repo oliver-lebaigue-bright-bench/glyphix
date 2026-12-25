@@ -4,16 +4,13 @@ import android.content.Context
 import android.os.Bundle
 import com.google.firebase.analytics.FirebaseAnalytics
 
+@Suppress("UNUSED_PARAMETER")
 class AnalyticsHelper(context: Context) {
-    private val firebaseAnalytics = FirebaseAnalytics.getInstance(context)
+    // Optional usage-event analytics is deliberately off in this release.
+    // Preserve call-site compatibility, but never initialize the SDK or submit identifiers/events.
+    fun setUserId(userId: String?) = Unit
 
-    fun setUserId(userId: String?) {
-        firebaseAnalytics.setUserId(userId)
-    }
-
-    fun logEvent(name: String, params: Bundle? = null) {
-        firebaseAnalytics.logEvent(name, params)
-    }
+    fun logEvent(name: String, params: Bundle? = null) = Unit
 
     fun logScreenView(screenName: String) {
         val bundle = Bundle().apply {

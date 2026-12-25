@@ -1,0 +1,11 @@
+Glyphix Desktop Companion 1.0.0
+Apple Silicon (ARM64), macOS 14.2 or newer.
+Drag Glyphix Desktop Companion.app to Applications to install it.
+This build is ad-hoc signed, not Developer ID signed or notarized. macOS
+Gatekeeper may block distribution downloads. Official distribution requires a
+maintainer to sign and notarize the final package. Do not disable Gatekeeper.
+Start streaming only with explicit permission for audio capture and compatible
+hardware. LAN transport uses legacy unauthenticated, unencrypted UDP; use only
+on a trusted private network. The startup smoke test and local network
+regression used no audio capture or physical lighting outputs. Inter and system
+fonts replace bundled fonts whose distribution rights were not verified.

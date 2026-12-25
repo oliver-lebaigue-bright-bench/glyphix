@@ -1,0 +1,197 @@
+[2026-09-DD 10:50:26.644] === Glyphix Desktop Companion Logging Session Started ===
+[2026-09-DD 10:52:43.190] AudioEngine: Started WASAPI Loopback on FxSound Speakers (FxSound Audio Enhancer) (48000Hz, 2ch, 32-bit)
+[2026-09-DD 10:52:43.191] AudioEngine: Started WASAPI Loopback on FxSound Speakers (FxSound Audio Enhancer) (48000Hz, 2ch, 32-bit)
+[2026-09-DD 10:52:43.228] Engine: Started WASAPI audio capture on FxSound Speakers (FxSound Audio Enhancer)
+[2026-09-DD 10:52:50.829] Engine: Stopped streaming listener.
+[2026-09-DD 10:52:52.557] AudioEngine: Processed 1 audio buffers (19200 bytes/buf). Current peak: 0.3710
+[2026-09-DD 10:52:52.558] AudioEngine: Processed 1 audio buffers (19200 bytes/buf). Current peak: 0.3710
+[2026-09-DD 10:52:52.567] AudioEngine: Started WASAPI Loopback on Speakers (Realtek(R) Audio) (48000Hz, 2ch, 32-bit)
+[2026-09-DD 10:52:52.568] AudioEngine: Started WASAPI Loopback on Speakers (Realtek(R) Audio) (48000Hz, 2ch, 32-bit)
+[2026-09-DD 10:52:52.632] Engine: Started WASAPI audio capture on Speakers (Realtek(R) Audio)
+[2026-09-DD 11:17:20.872] Discovery: Responded to Phone at 192.168.56.1
+[2026-09-DD 11:17:20.883] Discovery: Responded to Phone at 192.168.1.137
+[2026-09-DD 11:17:20.891] Discovery: Responded to Phone at 192.168.56.1
+[2026-09-DD 11:20:15.171] === Glyphix Desktop Companion Logging Session Started ===
+[2026-09-DD 11:20:15.179] === RUNNING AUDIO DIAGNOSTICS ===
+[2026-09-DD 11:20:15.262] Default Playback Device: Speakers (Realtek(R) Audio) (State: Active)
+[2026-09-DD 11:20:15.264] Active Render Devices (3):
+[2026-09-DD 11:20:15.306]  - FxSound Speakers (FxSound Audio Enhancer) [ID: {0.0.0.00000000}.{1e908741-2354-4d43-9038-4e64a71e976c}]
+[2026-09-DD 11:20:15.379]  - Speakers (Realtek(R) Audio) [ID: {0.0.0.00000000}.{8a1e1a4f-cb0a-4164-9104-a3f2801105a7}]
+[2026-09-DD 11:20:15.439]  - 2 - MSI MP275 E2 (AMD High Definition Audio Device) [ID: {0.0.0.00000000}.{e3371dae-961b-4ff4-a459-9b20b8614c5c}]
+[2026-09-DD 11:20:15.441] Active Capture Devices (1):
+[2026-09-DD 11:20:15.508]  - Microphone Array (Realtek(R) Audio) [ID: {0.0.1.00000000}.{1a78d03e-f2d6-40f7-9d46-243ecbad44ec}]
+[2026-09-DD 11:20:15.580] Testing WasapiLoopbackCapture on default device Speakers (Realtek(R) Audio)...
+[2026-09-DD 11:20:15.589] Loopback Format: 48000Hz, 2ch, 32-bit (IeeeFloat)
+[2026-09-DD 11:20:16.414] WasapiLoopbackCapture Test Result: 288000 bytes recorded. Max Peak: 0.0000
+[2026-09-DD 11:20:16.429] === END AUDIO DIAGNOSTICS ===
+[2026-09-DD 11:20:22.912] AudioEngine: Started WASAPI Loopback on FxSound Speakers (FxSound Audio Enhancer) (48000Hz, 2ch, 32-bit)
+[2026-09-DD 11:20:22.913] AudioEngine: Started WASAPI Loopback on FxSound Speakers (FxSound Audio Enhancer) (48000Hz, 2ch, 32-bit)
+[2026-09-DD 11:20:22.952] Engine: Started WASAPI audio capture on FxSound Speakers (FxSound Audio Enhancer)
+[2026-09-DD 11:51:10.040] === Glyphix Desktop Companion Logging Session Started ===
+[2026-09-DD 11:51:10.048] === RUNNING AUDIO DIAGNOSTICS ===
+[2026-09-DD 11:51:10.131] Default Playback Device: Speakers (Realtek(R) Audio) (State: Active)
+[2026-09-DD 11:51:10.132] Active Render Devices (3):
+[2026-09-DD 11:51:10.178]  - FxSound Speakers (FxSound Audio Enhancer) [ID: {0.0.0.00000000}.{1e908741-2354-4d43-9038-4e64a71e976c}]
+[2026-09-DD 11:51:10.256]  - Speakers (Realtek(R) Audio) [ID: {0.0.0.00000000}.{8a1e1a4f-cb0a-4164-9104-a3f2801105a7}]
+[2026-09-DD 11:51:10.316]  - 2 - MSI MP275 E2 (AMD High Definition Audio Device) [ID: {0.0.0.00000000}.{e3371dae-961b-4ff4-a459-9b20b8614c5c}]
+[2026-09-DD 11:51:10.317] Active Capture Devices (1):
+[2026-09-DD 11:51:10.386]  - Microphone Array (Realtek(R) Audio) [ID: {0.0.1.00000000}.{1a78d03e-f2d6-40f7-9d46-243ecbad44ec}]
+[2026-09-DD 11:51:10.470] Testing WasapiLoopbackCapture on default device Speakers (Realtek(R) Audio)...
+[2026-09-DD 11:51:10.477] Loopback Format: 48000Hz, 2ch, 32-bit (IeeeFloat)
+[2026-09-DD 11:51:11.301] WasapiLoopbackCapture Test Result: 288000 bytes recorded. Max Peak: 0.0000
+[2026-09-DD 11:51:11.314] === END AUDIO DIAGNOSTICS ===
+[2026-09-DD 11:51:44.743] AudioEngine: Processed 1 audio buffers (19200 bytes/buf). Peak: 0.1118
+[2026-09-DD 11:51:44.745] AudioEngine: Processed 1 audio buffers (19200 bytes/buf). Peak: 0.1118
+[2026-09-DD 11:51:44.773] AudioEngine: Started WASAPI Loopback on Speakers (Realtek(R) Audio) (48000Hz, 2ch, 32-bit)
+[2026-09-DD 11:51:44.774] AudioEngine: Started WASAPI Loopback on Speakers (Realtek(R) Audio) (48000Hz, 2ch, 32-bit)
+[2026-09-DD 11:51:44.849] Engine: Started WASAPI audio capture on Speakers (Realtek(R) Audio)
+[2026-09-DD 11:52:49.656] Discovery: Broadcast search initiated for Nothing Phone...
+[2026-09-DD 11:52:49.669] Discovery: Responded to Phone at 192.168.56.1
+[2026-09-DD 11:52:49.671] Discovery: Phone found at 192.168.56.1
+[2026-09-DD 11:52:49.674] Discovery: Responded to Phone at 192.168.1.137
+[2026-09-DD 11:53:09.798] Discovery: Broadcast search initiated for Nothing Phone...
+[2026-09-DD 11:53:09.802] Discovery: Responded to Phone at 192.168.56.1
+[2026-09-DD 11:53:09.807] Discovery: Phone found at 192.168.56.1
+[2026-09-DD 11:53:09.808] Discovery: Responded to Phone at 192.168.1.137
+[2026-09-DD 11:53:21.137] Discovery: Broadcast search initiated for Nothing Phone...
+[2026-09-DD 11:53:21.141] Discovery: Responded to Phone at 192.168.56.1
+[2026-09-DD 11:53:21.144] Discovery: Phone found at 192.168.56.1
+[2026-09-DD 11:53:21.146] Discovery: Responded to Phone at 192.168.1.137
+[2026-09-DD 11:53:22.065] Discovery: Broadcast search initiated for Nothing Phone...
+[2026-09-DD 11:53:22.068] Discovery: Responded to Phone at 192.168.56.1
+[2026-09-DD 11:53:22.073] Discovery: Phone found at 192.168.56.1
+[2026-09-DD 11:53:22.075] Discovery: Responded to Phone at 192.168.1.137
+[2026-09-DD 11:53:22.233] Discovery: Broadcast search initiated for Nothing Phone...
+[2026-09-DD 11:53:22.236] Discovery: Responded to Phone at 192.168.56.1
+[2026-09-DD 11:53:22.239] Discovery: Phone found at 192.168.56.1
+[2026-09-DD 11:53:22.241] Discovery: Responded to Phone at 192.168.1.137
+[2026-09-DD 11:53:28.912] Engine: Stopped streaming listener.
+[2026-09-DD 11:53:31.848] AudioEngine: Processed 1 audio buffers (19200 bytes/buf). Peak: 0.0002
+[2026-09-DD 11:53:31.849] AudioEngine: Processed 1 audio buffers (19200 bytes/buf). Peak: 0.0002
+[2026-09-DD 11:53:31.875] AudioEngine: Started WASAPI Loopback on Speakers (Realtek(R) Audio) (48000Hz, 2ch, 32-bit)
+[2026-09-DD 11:53:31.876] AudioEngine: Started WASAPI Loopback on Speakers (Realtek(R) Audio) (48000Hz, 2ch, 32-bit)
+[2026-09-DD 11:53:31.941] Engine: Started WASAPI audio capture on Speakers (Realtek(R) Audio)
+[2026-09-DD 12:01:22.896] === Glyphix Desktop Companion Logging Session Started ===
+[2026-09-DD 12:01:31.502] Audio Engine: Active on 'Speakers (Realtek(R) Audio)' (48000Hz, 2ch)
+[2026-09-DD 12:01:31.565] Engine: Started WASAPI audio capture on Speakers (Realtek(R) Audio)
+[2026-09-DD 12:01:31.567] Audio Engine: Capture stopped.
+[2026-09-DD 12:01:34.503] Audio: Selected capture device updated to 'Speakers (Realtek(R) Audio)'
+[2026-09-DD 12:01:36.495] Audio: Selected capture device updated to 'FxSound Speakers (FxSound Audio Enhancer)'
+[2026-09-DD 12:01:38.173] Audio: Selected capture device updated to '2 - MSI MP275 E2 (AMD High Definition Audio Device)'
+[2026-09-DD 12:01:39.592] Audio: Selected capture device updated to 'Speakers (Realtek(R) Audio)'
+[2026-09-DD 12:01:53.245] Engine: Stopped streaming listener.
+[2026-09-DD 12:01:54.626] Audio Engine: Active on 'Speakers (Realtek(R) Audio)' (48000Hz, 2ch)
+[2026-09-DD 12:01:54.688] Engine: Started WASAPI audio capture on Speakers (Realtek(R) Audio)
+[2026-09-DD 12:01:54.689] Audio Engine: Capture stopped.
+[2026-09-DD 12:03:29.399] === Glyphix Desktop Companion Logging Session Started ===
+[2026-09-DD 12:03:29.404] === RUNNING AUDIO DIAGNOSTICS ===
+[2026-09-DD 12:03:29.472] Default Playback Device: Speakers (Realtek(R) Audio) (State: Active)
+[2026-09-DD 12:03:29.473] Active Render Devices (3):
+[2026-09-DD 12:03:29.513]  - FxSound Speakers (FxSound Audio Enhancer) [ID: {0.0.0.00000000}.{1e908741-2354-4d43-9038-4e64a71e976c}]
+[2026-09-DD 12:03:29.583]  - Speakers (Realtek(R) Audio) [ID: {0.0.0.00000000}.{8a1e1a4f-cb0a-4164-9104-a3f2801105a7}]
+[2026-09-DD 12:03:29.633]  - 2 - MSI MP275 E2 (AMD High Definition Audio Device) [ID: {0.0.0.00000000}.{e3371dae-961b-4ff4-a459-9b20b8614c5c}]
+[2026-09-DD 12:03:29.634] Active Capture Devices (1):
+[2026-09-DD 12:03:29.696]  - Microphone Array (Realtek(R) Audio) [ID: {0.0.1.00000000}.{1a78d03e-f2d6-40f7-9d46-243ecbad44ec}]
+[2026-09-DD 12:03:29.762] Testing WasapiLoopbackCapture on default device Speakers (Realtek(R) Audio)...
+[2026-09-DD 12:03:29.769] Loopback Format: 48000Hz, 2ch, 32-bit (IeeeFloat)
+[2026-09-DD 12:03:30.588] WasapiLoopbackCapture Test Result: 291840 bytes recorded. Max Peak: 0.0000
+[2026-09-DD 12:03:30.604] === END AUDIO DIAGNOSTICS ===
+[2026-09-DD 12:04:11.611] Engine: Started UDP Listener for Phone → PC
+[2026-09-DD 12:04:11.611] Network: UDP Listener active on port 12347
+[2026-09-DD 12:04:11.783] AudioEngine: Processed 1 audio buffers (19200 bytes/buf). Peak: 0.2531
+[2026-09-DD 12:04:11.783] AudioEngine: Processed 1 audio buffers (19200 bytes/buf). Peak: 0.2531
+[2026-09-DD 12:04:11.793] Audio Engine: Active on 'Speakers (Realtek(R) Audio)' (48000Hz, 2ch)
+[2026-09-DD 12:04:11.859] Engine: Started WASAPI audio capture on Speakers (Realtek(R) Audio)
+[2026-09-DD 12:04:11.868] Audio Engine: Capture stopped.
+[2026-09-DD 12:04:33.700] Discovery: Broadcast search initiated for Nothing Phone...
+[2026-09-DD 12:04:33.708] Discovery: Responded to Phone at 192.168.56.1
+[2026-09-DD 12:04:33.717] Discovery: Phone found at 192.168.56.1
+[2026-09-DD 12:04:33.719] Discovery: Responded to Phone at 192.168.1.137
+[2026-09-DD 12:10:16.986] === Glyphix Desktop Companion Logging Session Started ===
+[2026-09-DD 12:10:16.992] === RUNNING AUDIO DIAGNOSTICS ===
+[2026-09-DD 12:10:17.076] Default Playback Device: Speakers (Realtek(R) Audio) (State: Active)
+[2026-09-DD 12:10:17.078] Active Render Devices (3):
+[2026-09-DD 12:10:17.123]  - FxSound Speakers (FxSound Audio Enhancer) [ID: {0.0.0.00000000}.{1e908741-2354-4d43-9038-4e64a71e976c}]
+[2026-09-DD 12:10:17.233]  - Speakers (Realtek(R) Audio) [ID: {0.0.0.00000000}.{8a1e1a4f-cb0a-4164-9104-a3f2801105a7}]
+[2026-09-DD 12:10:17.309]  - 2 - MSI MP275 E2 (AMD High Definition Audio Device) [ID: {0.0.0.00000000}.{e3371dae-961b-4ff4-a459-9b20b8614c5c}]
+[2026-09-DD 12:10:17.415] Testing WasapiLoopbackCapture on default device Speakers (Realtek(R) Audio)...
+[2026-09-DD 12:10:17.432] Loopback Format: 48000Hz, 2ch, 32-bit (IeeeFloat)
+[2026-09-DD 12:10:18.269] WasapiLoopbackCapture Test Result: 291840 bytes recorded. Max Peak: 0.5508
+[2026-09-DD 12:10:18.287] === END AUDIO DIAGNOSTICS ===
+[2026-09-DD 12:10:43.247] Discovery: Broadcast search initiated for Nothing Phone...
+[2026-09-DD 12:10:43.260] Discovery: Responded to Phone at 192.168.56.1
+[2026-09-DD 12:10:43.261] Discovery: Phone found at 192.168.56.1
+[2026-09-DD 12:10:43.264] Discovery: Responded to Phone at 192.168.1.137
+[2026-09-DD 12:10:44.723] AudioEngine: Streaming 1 frames (19200 bytes/buffer). Peak Amplitude: 0.0664
+[2026-09-DD 12:10:44.723] AudioEngine: Streaming 1 frames (19200 bytes/buffer). Peak Amplitude: 0.0664
+[2026-09-DD 12:10:44.731] Audio Engine: Capturing System Loopback 'Speakers (Realtek(R) Audio)' (48000Hz, 2ch, 32-bit IEEE Float)
+[2026-09-DD 12:10:44.732] Audio Engine: Capturing System Loopback 'Speakers (Realtek(R) Audio)' (48000Hz, 2ch, 32-bit IEEE Float)
+[2026-09-DD 12:10:44.800] Engine: Started WASAPI audio capture on Speakers (Realtek(R) Audio)
+[2026-09-DD 12:10:44.808] Audio Engine: Loopback capture stopped.
+[2026-09-DD 12:10:44.809] Audio Engine: Loopback capture stopped.
+[2026-09-DD 12:13:56.130] === Glyphix Desktop Companion Logging Session Started ===
+[2026-09-DD 12:13:59.154] AudioEngine: Live streaming 1 buffers. Peak Amplitude: 0.0000
+[2026-09-DD 12:13:59.155] AudioEngine: Live streaming 1 buffers. Peak Amplitude: 0.0000
+[2026-09-DD 12:13:59.162] Audio Engine: LOOPBACK ON -> 'Speakers (Realtek(R) Audio)' (48000Hz, 2ch)
+[2026-09-DD 12:13:59.163] Audio Engine: LOOPBACK ON -> 'Speakers (Realtek(R) Audio)' (48000Hz, 2ch)
+[2026-09-DD 12:13:59.226] Engine: Started WASAPI audio capture on Speakers (Realtek(R) Audio)
+[2026-09-DD 12:13:59.234] Audio Engine: Loopback capture stopped.
+[2026-09-DD 12:13:59.234] Audio Engine: Loopback capture stopped.
+[2026-09-DD 12:14:46.064] Logs: Copied to clipboard.
+[2026-09-DD 12:15:33.306] Engine: Stopped streaming listener.
+[2026-09-DD 12:16:03.707] === Glyphix Desktop Companion Logging Session Started ===
+[2026-09-DD 12:16:18.711] Discovery: Broadcast search initiated for Nothing Phone...
+[2026-09-DD 12:16:18.724] Discovery: Responded to Phone at 192.168.56.1
+[2026-09-DD 12:16:18.727] Discovery: Phone found at 192.168.56.1
+[2026-09-DD 12:16:18.731] Discovery: Responded to Phone at 192.168.1.137
+[2026-09-DD 12:16:36.438] AudioEngine: Streaming 1 buffers. Peak: 0.1498
+[2026-09-DD 12:16:36.438] AudioEngine: Streaming 1 buffers. Peak: 0.1498
+[2026-09-DD 12:16:36.445] Audio Engine: LOOPBACK ON -> 'Speakers (Realtek(R) Audio)' (48000Hz, 2ch)
+[2026-09-DD 12:16:36.445] Audio Engine: LOOPBACK ON -> 'Speakers (Realtek(R) Audio)' (48000Hz, 2ch)
+[2026-09-DD 12:16:36.512] Engine: Started WASAPI audio capture on Speakers (Realtek(R) Audio)
+[2026-09-DD 12:16:36.521] Audio Engine: Loopback crash -> The calling thread cannot access this object because a different thread owns it.
+[2026-09-DD 12:16:36.521] Audio Engine: Loopback crash -> The calling thread cannot access this object because a different thread owns it.
+[2026-09-DD 12:16:52.202] Logs: Copied to clipboard.
+[2026-09-DD 12:18:01.551] Discovery: Broadcast search initiated for Nothing Phone...
+[2026-09-DD 12:18:01.555] Discovery: Responded to Phone at 192.168.56.1
+[2026-09-DD 12:18:01.561] Discovery: Phone found at 192.168.56.1
+[2026-09-DD 12:18:01.562] Discovery: Responded to Phone at 192.168.1.137
+[2026-09-DD 12:19:08.306] Discovery: Broadcast search initiated for Nothing Phone...
+[2026-09-DD 12:19:08.311] Discovery: Responded to Phone at 192.168.56.1
+[2026-09-DD 12:19:08.314] Discovery: Phone found at 192.168.56.1
+[2026-09-DD 12:19:08.317] Discovery: Responded to Phone at 192.168.1.137
+[2026-09-DD 12:19:08.959] Discovery: Broadcast search initiated for Nothing Phone...
+[2026-09-DD 12:19:08.962] Discovery: Responded to Phone at 192.168.56.1
+[2026-09-DD 12:19:08.966] Discovery: Phone found at 192.168.56.1
+[2026-09-DD 12:19:08.968] Discovery: Responded to Phone at 192.168.1.137
+[2026-09-DD 12:19:09.147] Discovery: Broadcast search initiated for Nothing Phone...
+[2026-09-DD 12:19:09.150] Discovery: Responded to Phone at 192.168.56.1
+[2026-09-DD 12:19:09.157] Discovery: Phone found at 192.168.56.1
+[2026-09-DD 12:19:09.158] Discovery: Responded to Phone at 192.168.1.137
+[2026-09-DD 12:19:09.336] Discovery: Broadcast search initiated for Nothing Phone...
+[2026-09-DD 12:19:09.338] Discovery: Responded to Phone at 192.168.56.1
+[2026-09-DD 12:19:09.342] Discovery: Phone found at 192.168.56.1
+[2026-09-DD 12:19:09.345] Discovery: Responded to Phone at 192.168.1.137
+[2026-09-DD 12:19:39.862] Engine: Stopped streaming listener.
+[2026-09-DD 12:23:43.925] === Glyphix Desktop Companion Logging Session Started ===
+[2026-09-DD 12:23:43.933] Audio Engine: LOOPBACK ON -> 'FxSound Speakers (FxSound Audio Enhancer)' (48000Hz, 2ch)
+[2026-09-DD 12:27:41.085] Audio Engine: Loopback capture stopped normally.
+[2026-09-DD 12:27:47.631] === Glyphix Desktop Companion Logging Session Started ===
+[2026-09-DD 12:27:58.969] Discovery: Broadcast search initiated for Nothing Phone...
+[2026-09-DD 12:27:58.979] Discovery: Responded to Phone at 192.168.56.1
+[2026-09-DD 12:27:58.980] Discovery: Phone found at 192.168.56.1
+[2026-09-DD 12:27:58.982] Discovery: Responded to Phone at 192.168.1.137
+[2026-09-DD 12:27:59.886] Discovery: Broadcast search initiated for Nothing Phone...
+[2026-09-DD 12:27:59.888] Discovery: Responded to Phone at 192.168.56.1
+[2026-09-DD 12:27:59.892] Discovery: Phone found at 192.168.56.1
+[2026-09-DD 12:27:59.894] Discovery: Responded to Phone at 192.168.1.137
+[2026-09-DD 12:28:35.558] AudioEngine: Streaming 1 buffers. Peak: 0.1672
+[2026-09-DD 12:28:35.569] Audio Engine: LOOPBACK ON -> 'Speakers (Realtek(R) Audio)' (48000Hz, 2ch)
+[2026-09-DD 12:28:35.569] Audio Engine: LOOPBACK ON -> 'Speakers (Realtek(R) Audio)' (48000Hz, 2ch)
+[2026-09-DD 12:28:35.639] Engine: Started WASAPI audio capture on Speakers (Realtek(R) Audio)
+[2026-09-DD 12:28:35.643] Audio Engine: Loopback crash -> The calling thread cannot access this object because a different thread owns it.
+[2026-09-DD 12:28:35.644] Audio Engine: Loopback crash -> The calling thread cannot access this object because a different thread owns it.
+[2026-09-DD 12:28:35.645] AudioEngine: Streaming 1 buffers. Peak: 0.1672
+[2026-09-DD 12:28:42.212] Logs: Copied to clipboard.
+[2026-09-DD 12:28:50.734] Engine: Stopped streaming listener.
+[2026-09-DD 12:48:39.443] Engine: Stopped streaming listener.

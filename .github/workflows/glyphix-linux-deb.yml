@@ -1,0 +1,66 @@
+name: Glyphix Linux Debian companion
+on:
+  push:
+    branches: [release-candidate-christmas]
+    paths:
+      - 'desktop-companion-linux/**'
+      - 'tests/desktop-linux-network/**'
+      - '.github/workflows/glyphix-linux-deb.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  debian-amd64:
+    # Do not publish from main or Glyphix 2.
+    if: github.ref == 'refs/heads/release-candidate-christmas'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Synthetic zero-only private UDP and monitor-selection checks
+        run: dotnet run --project tests/desktop-linux-network/LinuxNetworkTests.csproj -c Release
+      - name: Build standalone Linux Debian package
+        run: bash desktop-companion-linux/build-deb.sh
+      - name: Inspect Debian package and font exclusions
+        shell: bash
+        run: |
+          set -euo pipefail
+          deb=desktop-companion-linux/dist/glyphix-dc-linux-v1.0.0.deb
+          test "$(dpkg-deb --field "$deb" Package)" = glyphix-dc-linux
+          test "$(dpkg-deb --field "$deb" Version)" = 1.0.0
+          test "$(dpkg-deb --field "$deb" Architecture)" = amd64
+          extract=$(mktemp -d)
+          trap 'rm -rf "$extract"' EXIT
+          dpkg-deb -x "$deb" "$extract"
+          test "$("$extract/usr/bin/glyphix-desktop-companion" --version)" = 'Glyphix Desktop Companion 1.0.0 (Linux)'
+          test -f "$extract/usr/share/doc/glyphix-dc-linux/licenses/Inter-OFL.txt"
+          test -f "$extract/usr/share/applications/glyphix-companion.desktop"
+          ! strings "$extract/usr/lib/glyphix-desktop-companion/GlyphixDesktopCompanion.dll" | grep -iE 'ntype82\.otf|rondana_[^ ]*\.ttf|Assets/Fonts'
+          sha256sum "$deb"
+      - name: Install DEB and capture actual idle Glyphix on an XFCE desktop
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ./desktop-companion-linux/dist/glyphix-dc-linux-v1.0.0.deb xvfb xauth x11-utils iproute2 dbus-x11 xfwm4 xfdesktop4 xfce4-panel xfce4-settings imagemagick
+          dpkg-query -W glyphix-dc-linux
+          mkdir -p "$RUNNER_TEMP/glyphix-linux-desktop"
+          xvfb-run -a -s '-screen 0 1600x1000x24 -nolisten tcp' dbus-run-session -- bash desktop-companion-linux/packaging/smoke-linux.sh /usr/bin/glyphix-desktop-companion "$RUNNER_TEMP/glyphix-linux-desktop/glyphix-linux-desktop.png"
+      - name: Retain full Linux desktop screenshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: glyphix-linux-full-desktop
+          path: ${{ runner.temp }}/glyphix-linux-desktop/glyphix-linux-desktop.png
+          if-no-files-found: error
+      - name: Retain tested DEB (CI artifact only, not a release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: glyphix-dc-linux-v1.0.0
+          path: desktop-companion-linux/dist/glyphix-dc-linux-v1.0.0.deb
+          if-no-files-found: error

@@ -35,7 +35,7 @@ public final class DeviceProfileTest {
         equal("Phone (4a) Pro", DeviceProfile.deviceName(DeviceProfile.DEVICE_NP4APRO));
         equal(169, DeviceProfile.getLedCount(DeviceProfile.DEVICE_NP4APRO));
         equal(13, DeviceProfile.getMatrixWidth(DeviceProfile.DEVICE_NP4APRO));
-        equal(5, DeviceProfile.getLedCount(DeviceProfile.DEVICE_NP4B));
+        equal(4, DeviceProfile.getLedCount(DeviceProfile.DEVICE_NP4B));
         equal(DeviceProfile.DEVICE_NP1, DeviceProfile.detectModel("A063"));
         equal(DeviceProfile.DEVICE_NP2, DeviceProfile.detectModel("AIN065"));
         equal(DeviceProfile.DEVICE_NP2A, DeviceProfile.detectModel("A142P"));

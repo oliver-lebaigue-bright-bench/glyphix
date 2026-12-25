@@ -55,8 +55,8 @@ namespace GlyphixDesktopCompanion
         public static readonly string[] FontNames =
         {
             "Inter",
-            "NType",
-            "Rondana"
+            "System",
+            "Arial"
         };
 
         private sealed class BrushAnimationState
@@ -288,14 +288,14 @@ namespace GlyphixDesktopCompanion
         {
             return (fontName ?? "Inter") switch
             {
-                "NType" => new FontFamily("avares://GlyphixDesktopCompanion/Assets/Fonts#NType 82"),
-                "Rondana" => new FontFamily("avares://GlyphixDesktopCompanion/Assets/Fonts#Rondana"),
-                _ => new FontFamily("Inter, Ubuntu, Cantarel, Noto Sans, Segoe UI, sans-serif")
+                "System" => FontFamily.Default,
+                "Arial" => new FontFamily("Arial, Inter"),
+                _ => new FontFamily("Inter, Helvetica Neue, Arial, sans-serif")
             };
         }
 
         public static FontFamily GetNTypeFontFamily() =>
-            new("avares://GlyphixDesktopCompanion/Assets/Fonts#NType 82");
+            new("Inter");
 
         public static void ApplyFont(IResourceDictionary resources, string? fontName)
         {

@@ -136,6 +136,7 @@ namespace GlyphixDesktopCompanion
         public MainWindow()
         {
             _settings = AppSettings.Load();
+            _settings.OpenRgbEnabled = false; // Require a new explicit hardware connection.
             ApplyAppAppearance(_settings.ThemeName, _settings.FontName, rebuildVisuals: false);
 
             InitializeComponent();
@@ -172,6 +173,14 @@ namespace GlyphixDesktopCompanion
 
             _audioEngine.OnLog = EnqueueLog;
             _audioEngine.OnAudioAnalyzed = OnAudioFrameAnalyzed;
+            _audioEngine.OnCaptureEnded = generation => Dispatcher.UIThread.Post(() =>
+            {
+                if (_isStreaming && _syncMode != SyncMode.PhoneToPc && generation == _audioEngine.CaptureGeneration)
+                {
+                    StopStreaming();
+                    ShowToast("Output monitor ended. Start a new session to reconnect.");
+                }
+            });
 
             _networkEngine.OnLog = EnqueueLog;
             _networkEngine.OnAudioDataReceived = OnUdpAudioReceived;
@@ -183,13 +192,7 @@ namespace GlyphixDesktopCompanion
             InitializeUI();
 
             PcIpText.Text = $"{_networkEngine.LocalIP} : {NetworkEngine.UdpPort}";
-            _networkEngine.StartDiscoveryResponder();
-
-            if (_settings.OpenRgbEnabled)
-            {
-                Task.Run(() => ConnectOpenRgbBackground(autoLaunch: false));
-            }
-
+            // Network listeners, audio capture and optional RGB connection are explicitly started.
             _renderTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
             _renderTimer.Tick += OnRenderTick;
             _renderTimer.Start();
@@ -1042,6 +1045,7 @@ namespace GlyphixDesktopCompanion
                 }
 
                 _isStreaming = true;
+                _networkEngine.StartDiscoveryResponder(); // Only while the user-started private listener is active.
                 StatusPill.Text = $"LISTENING :{NetworkEngine.UdpPort}";
                 HeroHeadlineText.Text = $"Listening on :{NetworkEngine.UdpPort}";
                 SpectrumModeBadge.Text = "WAITING...";
@@ -1050,7 +1054,7 @@ namespace GlyphixDesktopCompanion
             {
                 if (!NetworkEngine.TryParseEndpoint(PhoneIpEntry.Text ?? "", out string host, out int port))
                 {
-                    ShowToast("Enter a valid Nothing Phone IP address (or click Discover) first.");
+                    ShowToast("Enter a private IPv4 address and optional port (or click Discover) first.");
                     return;
                 }
 
@@ -1164,6 +1168,7 @@ namespace GlyphixDesktopCompanion
             _audioEngine.OnPcmChunkReady = null;
             _audioEngine.Stop();
             _networkEngine.StopListener();
+            _networkEngine.StopDiscoveryResponder();
             _networkEngine.StopSender();
             _rgbManager.TurnOffLeds();
 
@@ -1807,6 +1812,7 @@ namespace GlyphixDesktopCompanion
 
         private void ApplyDirectionUi()
         {
+            LegacyNetworkNotice.IsVisible = _syncMode != SyncMode.DesktopOnly;
             if (_syncMode == SyncMode.PhoneToPc)
             {
                 PcIpBox.IsVisible = true;

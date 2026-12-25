@@ -24,3 +24,21 @@ export function phoneApks<T extends { name: string }>(assets: T[]): T[] {
   };
   return assets.filter(asset => isPhoneApk(asset.name)).sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name));
 }
+
+// GitHub's prerelease flag is not always set correctly. A stable-looking GitHub
+// title or filename is not proof of the embedded APK version or its signer.
+const STABLE_TAG = /^v?(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/i;
+const PREVIEW_NAME = /(?:^|[-_. ])(?:rc|alpha|beta|preview|nightly|snapshot|dev|canary|release[-_. ]+candidate)(?:[0-9]+)?(?:[-_. ]|$)/i;
+
+export function isPreviewRelease(release: { prerelease: boolean; tag_name: string; name?: string | null; assets: Array<{ name: string }> }): boolean {
+  return release.prerelease || !STABLE_TAG.test(release.tag_name) ||
+    PREVIEW_NAME.test(release.name ?? "") ||
+    phoneApks(release.assets).some(asset => PREVIEW_NAME.test(asset.name.slice(0, -4)));
+}
+
+export function releaseChannel<T extends { isPrerelease: boolean }>(releases: T[]) {
+  return {
+    stable: releases.filter(release => !release.isPrerelease),
+    preview: releases.filter(release => release.isPrerelease),
+  };
+}

@@ -1,0 +1,44 @@
+name: Glyphix 2 LedFx local bridge checks
+on:
+  push:
+    branches: [glyphix-2]
+    paths:
+      - 'desktop-companion-shared/LedFxAmbient.cs'
+      - 'desktop-companion-linux/**'
+      - 'desktop-companion-windows/**'
+      - 'tests/ledfx-native/**'
+      - '.github/workflows/glyphix-2-ledfx-checks.yml'
+  pull_request:
+    branches: [glyphix-2]
+    paths:
+      - 'desktop-companion-shared/LedFxAmbient.cs'
+      - 'desktop-companion-linux/**'
+      - 'desktop-companion-windows/**'
+      - 'tests/ledfx-native/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  loopback-and-compile:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            project: desktop-companion-linux/GlyphixDesktopCompanion.Linux.csproj
+          - os: windows-latest
+            project: desktop-companion-windows/GlyphixDesktopCompanion.csproj
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Test local LedFx REST protocol without LEDs or audio
+        run: dotnet run --project tests/ledfx-native/LedFxNativeTests.csproj -c Release
+      - name: Compile desktop entry point
+        run: dotnet build "${{ matrix.project }}" -c Release --nologo

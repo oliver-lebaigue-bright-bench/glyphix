@@ -29,8 +29,12 @@ jobs:
           packages: platform-tools
           log-accepted-android-sdk-licenses: false
       - run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0'
+      - uses: actions/cache@v4
+        with:
+          path: .artifacts/pinned-dependencies
+          key: glyphix-pinned-inputs-${{ hashFiles('simpmusic-integration/pipepipe_tls_patch.py') }}
       - name: Prepare pinned integration
-        run: python3 simpmusic-integration/prepare.py
+        run: python3 simpmusic-integration/prepare.py --dependency-cache .artifacts/pinned-dependencies
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: true

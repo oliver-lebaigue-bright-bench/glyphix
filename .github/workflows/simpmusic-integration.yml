@@ -29,8 +29,12 @@ jobs:
           cmdline-tools-version: '16111833'
           packages: platform-tools
           log-accepted-android-sdk-licenses: false
+      - uses: actions/cache@v4
+        with:
+          path: .artifacts/pinned-dependencies
+          key: glyphix-pinned-inputs-${{ hashFiles('simpmusic-integration/pipepipe_tls_patch.py') }}
       - name: Prepare pinned sources and verify patches
-        run: python3 simpmusic-integration/prepare.py
+        run: python3 simpmusic-integration/prepare.py --dependency-cache .artifacts/pinned-dependencies
       - name: Test PCM conversion
         run: bash tests/simpmusic/run.sh
       - name: Install Android platform

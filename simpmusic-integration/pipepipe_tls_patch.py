@@ -67,6 +67,7 @@ def read_locked(filename, group, module, version, url, expected, cache):
             curl, "--fail", "--location", "--silent", "--show-error",
             "--proto", "=https", "--proto-redir", "=https",
             "--connect-timeout", "10", "--max-time", "60",
+            "--retry", "2", "--retry-max-time", "60",
             "--max-filesize", str(MAX_ARTIFACT_BYTES),
             "--user-agent", "Glyphix reproducible build", url,
         ])
@@ -83,6 +84,18 @@ def read_locked(filename, group, module, version, url, expected, cache):
             contents = response.read(MAX_ARTIFACT_BYTES + 1)
     if len(contents) > MAX_ARTIFACT_BYTES or sha256(contents) != expected:
         raise RuntimeError(f"PipePipe TLS patch refused unexpected dependency bytes: {filename}")
+    # Preserve only checksum-verified public inputs in an explicitly selected cache.
+    # A concurrent CI writer never exposes a partially downloaded file.
+    if cache:
+        folder = Path(cache) / group / module / version / expected
+        folder.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=folder, delete=False) as pending:
+            path = Path(pending.name)
+            pending.write(contents)
+        try:
+            os.replace(path, folder / filename)
+        finally:
+            path.unlink(missing_ok=True)
     return contents
 
 

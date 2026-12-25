@@ -20,3 +20,5 @@ java com.sun.tools.javac.Main -cp "$patched" -d "$output" tests/simpmusic/PipePi
 java -cp "$output:$patched" PipePipeTlsTest
 
 PYTHONDONTWRITEBYTECODE=1 python3 tests/simpmusic/android_packaging_policy_test.py
+
+PYTHONDONTWRITEBYTECODE=1 python3 tests/simpmusic/locked_dependency_cache_test.py

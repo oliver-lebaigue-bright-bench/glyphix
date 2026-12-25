@@ -326,9 +326,9 @@ fun AudioScreen(
                         val statusLine = when {
                             isRunning && captureSource == AudioCaptureService.CaptureSource.SMART -> smartStatus
                             isRunning -> "Active · Tap Stop anytime"
+                            DeviceProfile.isActualDevicePreviewOnlyLite() -> "Screen-only preview · Glyph Light SDK support unavailable"
                             glyphHwReady -> "Glyph LEDs connected & ready"
                             selectedDevice != DeviceProfile.DEVICE_UNKNOWN -> "Tap Start or Test LEDs"
-                            DeviceProfile.isActualDevicePreviewOnlyLite() -> "Screen-only preview · Glyph Light SDK support unavailable"
                             else -> "Preview mode (non-Nothing device)"
                         }
                         Text(

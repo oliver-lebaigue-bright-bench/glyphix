@@ -283,6 +283,7 @@ public class AudioCaptureService extends Service {
     }
 
     private boolean registerGlyphManager() {
+        if (DeviceProfile.isActualDevicePreviewOnlyLite()) return false;
         if (mGM == null || !mGlyphServiceConnected || mSelectedDevice == DeviceProfile.DEVICE_UNKNOWN) return false;
         String deviceStr = resolveSdkDeviceString(mSelectedDevice);
         boolean authorized = false;
@@ -313,6 +314,7 @@ public class AudioCaptureService extends Service {
     }
 
     private boolean registerGlyphMatrixManager() {
+        if (DeviceProfile.isActualDevicePreviewOnlyLite()) return false;
         if (mGMM == null || !mMatrixServiceConnected || mSelectedDevice == DeviceProfile.DEVICE_UNKNOWN) return false;
         try {
             if (mSelectedDevice == DeviceProfile.DEVICE_NP3) {
@@ -860,6 +862,7 @@ public class AudioCaptureService extends Service {
     }
 
     private void ensureGlyphManagerInitialized() {
+        if (DeviceProfile.isActualDevicePreviewOnlyLite()) return;
         if (mGM == null && mSelectedDevice != DeviceProfile.DEVICE_UNKNOWN
                 && DeviceProfile.getMatrixWidth(mSelectedDevice) == 0
                 && Build.VERSION.SDK_INT >= 31) {
@@ -2361,6 +2364,7 @@ public class AudioCaptureService extends Service {
     }
 
     private boolean canPushGlyphFrames() {
+        if (DeviceProfile.isActualDevicePreviewOnlyLite()) return false;
         if (mSelectedDevice == DeviceProfile.DEVICE_UNKNOWN) return false;
         if (DeviceProfile.getMatrixWidth(mSelectedDevice) > 0) return mGMM != null && mMatrixServiceConnected && mMatrixRegistered;
         if (mGM != null && mGlyphServiceConnected && !mSessionOpen) ensureGlyphSession();

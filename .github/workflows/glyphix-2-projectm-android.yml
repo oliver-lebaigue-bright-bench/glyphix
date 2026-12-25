@@ -32,15 +32,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - run: bash tests/projectm-android/run.sh
       - run: bash scripts/prepare-projectm-android.sh
-      # Build native dependencies and compile the UI. Never sign, install or publish.
-      - run: bash gradlew :app:externalNativeBuildDebug :app:compileDebugKotlin :app:compileDebugJavaWithJavac -PglyphixProjectMAndroid=true --console=plain
-      - name: Confirm shared linking and Android soname
+      # Package an unsigned opt-in QA APK. Never access a signing key, install or publish.
+      - run: bash gradlew :app:assembleDebug -PglyphixProjectMAndroid=true -PglyphixProjectMAndroidUnsignedQa=true --console=plain
+      - name: Confirm every ABI, shared link and bundled LGPL notices
         shell: bash
         run: |
           set -euo pipefail
-          count=0
-          while IFS= read -r -d '' library; do
-            readelf -d "$library" | grep -F '[libglyphix_projectm_4.so]'
-            count=$((count+1))
-          done < <(find app/.cxx app/build -name libglyphix_projectm_preview.so -type f -print0)
-          test "$count" -gt 0
+          python3 tests/projectm-android/check_apk.py

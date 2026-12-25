@@ -9,6 +9,7 @@ if (providers.gradleProperty('glyphixProjectMAndroid').orNull == 'true') {
     android {
         ndkVersion "27.3.13750724"
         defaultConfig {
+            ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64' }
             externalNativeBuild {
                 cmake {
                     arguments "-DGLYPHIX_PROJECTM_SOURCE=${source.absolutePath}", '-DANDROID_STL=c++_shared'
@@ -21,6 +22,10 @@ if (providers.gradleProperty('glyphixProjectMAndroid').orNull == 'true') {
                 path file('src/main/cpp/projectm/CMakeLists.txt')
                 version '3.22.1'
             }
+        }
+        // CI inspects the exact unsigned debug APK, not a signed or distributable release.
+        if (providers.gradleProperty('glyphixProjectMAndroidUnsignedQa').orNull == 'true') {
+            buildTypes.debug.signingConfig = null
         }
         sourceSets.main.assets.srcDir(new File(prepared, 'notices'))
     }

@@ -21,6 +21,10 @@ verifies the release SHA256 before extracting. Build with
 `./gradlew :app:assembleDebug -PglyphixProjectMAndroid=true`.
 The normal build remains independent of the NDK and doesn't download projectM.
 The same option applies to the integrated SimpMusic Gradle variant.
+The branch-specific QA workflow builds an unsigned debug APK with
+`-PglyphixProjectMAndroidUnsignedQa=true`, checks each of the four ABI library
+pairs, their ELF dependency and the bundled source/notices; it neither signs,
+installs nor publishes that package.
 The APK will include the pinned upstream source release and notices in
 `assets/projectm/` along with the LGPL shared library and JNI wrapper.
 The upstream archive is unmodified. Android library output name/version suffix

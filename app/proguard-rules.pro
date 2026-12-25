@@ -31,3 +31,6 @@
 -keep class com.glyphix.app.logic.worlds.ProjectMPreview {
     native <methods>;
 }
+
+# Optional local model backend is discovered only when its explicit build flag is enabled.
+-keep class com.glyphix.app.logic.localai.LiteRtLocalAiBackend { *; }

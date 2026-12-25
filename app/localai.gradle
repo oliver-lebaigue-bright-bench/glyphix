@@ -1,0 +1,5 @@
+// Optional on-device text inference. Model weights are not bundled, downloaded or signed.
+if (providers.gradleProperty('glyphixLocalAI').orNull == 'true') {
+    android { sourceSets.main.kotlin.srcDir 'src/localai/java' }
+    dependencies { implementation 'com.google.ai.edge.litertlm:litertlm-android:0.16.1' }
+}

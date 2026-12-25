@@ -186,3 +186,5 @@ dependencies {
 }
 
 apply from: "projectm-android.gradle"
+
+apply from: "localai.gradle"

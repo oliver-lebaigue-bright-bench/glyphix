@@ -224,6 +224,9 @@ class GlyphixAssistantActivity : ComponentActivity() {
                         SuggestionChip(onClick = { submit("time") }, label = { Text("Time") })
                         SuggestionChip(onClick = { submit("help") }, label = { Text("Help") })
                     }
+                    if (answer.isNotBlank()) Card(Modifier.fillMaxWidth()) {
+                        Text(answer, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SuggestionChip(onClick = { submit("open device hub") }, label = { Text("Device hub") })
                         SuggestionChip(onClick = { submit("wifi settings") }, label = { Text("Wi-Fi") })
@@ -231,9 +234,6 @@ class GlyphixAssistantActivity : ComponentActivity() {
                     OutlinedButton(onClick = {
                         if (canUse()) startActivity(Intent(this@GlyphixAssistantActivity, GlyphixLocalAiActivity::class.java))
                     }) { Text("Ask local AI (experimental)") }
-                    if (answer.isNotBlank()) Card(Modifier.fillMaxWidth()) {
-                        Text(answer, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
-                    }
                 }
             }
             TextButton(onClick = { finish() }) { Text("Close assistant") }

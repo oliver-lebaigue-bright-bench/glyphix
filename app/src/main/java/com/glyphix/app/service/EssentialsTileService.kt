@@ -1,5 +1,6 @@
 package com.glyphix.app.service
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Build
@@ -25,9 +26,16 @@ class EssentialsTileService : TileService() {
             if (Build.VERSION.SDK_INT >= 34) {
                 startActivityAndCollapse(PendingIntent.getActivity(this, 31, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             } else {
-                @Suppress("DEPRECATION")
-                startActivityAndCollapse(intent)
+                collapseLegacy(intent)
             }
         }
+    }
+
+    // PendingIntent overload is only available on API 34+; older devices require Intent.
+    @SuppressLint("StartActivityAndCollapseDeprecated")
+    @Suppress("DEPRECATION")
+    private fun collapseLegacy(intent: Intent) {
+        check(Build.VERSION.SDK_INT < 34)
+        startActivityAndCollapse(intent)
     }
 }

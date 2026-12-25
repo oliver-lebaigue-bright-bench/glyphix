@@ -37,7 +37,23 @@ base.eventually(lambda: text_visible('Launcher preview') and text_visible('Searc
 base.adb('shell', 'am', 'start', '-W', '-a', 'android.intent.action.ASSIST', '-n', base.package + '/.ui.assistant.GlyphixAssistantActivity')
 base.eventually(lambda: text_visible('Glyphix Assistant') and text_visible('Type a command'), 'Assistant entrypoint did not open')
 base.tap(base.eventually(lambda: base.visible('Battery'), 'Assistant battery command unavailable'))
-base.eventually(lambda: text_visible('Battery:'), 'Assistant did not return Android battery reading')
+def battery_answer_visible():
+    tree = base.snapshot()
+    for node in tree.iter('node'):
+        if node.get('package') == base.package and base.node_matches(node, 'Battery:'):
+            return True
+    # The answer follows the quick-command buttons in the scrollable phone viewport.
+    regions = [base.bounds(n) for n in tree.iter('node')
+               if n.get('package') == base.package and n.get('scrollable') == 'true']
+    if regions:
+        x1, y1, x2, y2 = max(regions, key=lambda r: (r[2]-r[0])*(r[3]-r[1]))
+        x = (x1+x2)//2
+        h = y2-y1
+        if h > 100:
+            base.adb('shell', 'input', 'swipe', str(x), str(y1+int(h*.84)),
+                     str(x), str(y1+int(h*.30)), '550')
+    return False
+base.eventually(battery_answer_visible, 'Assistant did not return Android battery reading')
 assert 'android.permission.RECORD_AUDIO: granted=true' not in base.adb('shell', 'dumpsys', 'package', base.package)
 launch('OPEN_DEVICE')
 base.eventually(lambda: text_visible('YOUR DEVICE'), 'Returning from launcher/assistant failed')

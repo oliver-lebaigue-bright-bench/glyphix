@@ -75,7 +75,6 @@ internal fun EssentialsScreen(active: Boolean, padding: PaddingValues, onNavigat
     var snapshot by remember { mutableStateOf<DeviceSnapshot?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     var showTest by remember { mutableStateOf(false) }
-    var showLocalAi by remember { mutableStateOf(false) }
     DisposableEffect(lifecycle) {
         val observer = LifecycleEventObserver { _, _ -> foreground = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
         lifecycle.addObserver(observer)
@@ -88,7 +87,7 @@ internal fun EssentialsScreen(active: Boolean, padding: PaddingValues, onNavigat
             delay(10_000)
         }
     }
-    LaunchedEffect(active, foreground) { if (!active || !foreground) showTest = false; if (!active) showLocalAi = false }
+    LaunchedEffect(active, foreground) { if (!active || !foreground) showTest = false }
     val data = snapshot
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = padding.calculateBottomPadding()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         MockupCard {
@@ -191,13 +190,14 @@ internal fun EssentialsScreen(active: Boolean, padding: PaddingValues, onNavigat
                 } else Toast.makeText(context, "Edit your Quick Settings tiles to add Glyphix Device.", Toast.LENGTH_LONG).show()
             }
             HubAction(Icons.Rounded.Smartphone, "Display and touch check", "Manual static screen colours and touch targets") { showTest = true }
-            HubAction(Icons.Rounded.Psychology, "Local AI (experimental)", "Optional on-device text model, no account required") { showLocalAi = true }
+            HubAction(Icons.Rounded.Home, "Glyphix Home", "Preview and optionally choose Glyphix as your Android launcher") { context.startActivity(Intent(context, com.glyphix.app.ui.launcher.GlyphixLauncherActivity::class.java)) }
+            HubAction(Icons.Rounded.Psychology, "Glyphix Assistant", "Local device commands and optional Android assistant role") { context.startActivity(Intent(context, com.glyphix.app.ui.assistant.GlyphixAssistantActivity::class.java)) }
+            HubAction(Icons.Rounded.AutoAwesome, "Local AI (experimental)", "Optional on-device text model, no account required") { context.startActivity(Intent(context, com.glyphix.app.ui.assistant.GlyphixLocalAiActivity::class.java)) }
             HubAction(Icons.Rounded.GraphicEq, "Visualizer", "Everything from Glyphix 2") { onNavigate(Tab.Audio) }
         }
         Text("Only this screen refreshes device readings, while visible. No new location, account, accessibility or background permissions.", color = mockupSubtextColor(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 4.dp))
     }
     if (showTest) EssentialsDisplayCheck { showTest = false }
-    if (showLocalAi) LocalAiPanel { showLocalAi = false }
 }
 
 private fun formatSize(context: Context, bytes: Long) = if (bytes >= 0) Formatter.formatFileSize(context, bytes) else "Not reported"

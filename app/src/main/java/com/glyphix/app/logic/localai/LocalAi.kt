@@ -13,6 +13,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Optional backend; no dependencies, model files or downloads in default builds. */
 @Keep
@@ -21,6 +23,7 @@ interface LocalAiBackend {
 }
 
 object LocalAi {
+    private val modelMutex = Mutex()
     private const val CLASS_NAME = "com.glyphix.app.logic.localai.LiteRtLocalAiBackend"
     fun supportedBuild(): Boolean = try { Class.forName(CLASS_NAME, false, LocalAi::class.java.classLoader); true } catch (_: ClassNotFoundException) { false } catch (_: LinkageError) { false }
     private fun directory(context: Context) = File(context.noBackupFilesDir, "glyphix-local-model")
@@ -34,7 +37,7 @@ object LocalAi {
     }.getOrDefault(false)
 
     /** Exact allowlisted source file, selected and explicitly imported by the user. */
-    suspend fun importModel(context: Context, uri: Uri): Unit = withContext(Dispatchers.IO) {
+    suspend fun importModel(context: Context, uri: Uri): Unit = modelMutex.withLock { withContext(Dispatchers.IO) {
         require(supportedBuild() && compatibleArchitecture()) { "This build or device cannot use the experimental local model." }
         val dir = directory(context)
         check(dir.mkdirs() || dir.isDirectory) { "Could not open private model storage." }
@@ -67,21 +70,21 @@ object LocalAi {
             currentCoroutineContext().ensureActive()
             check(temporary.renameTo(model(context))) { "Could not finish saving the verified model." }
         } finally { temporary.delete() }
-    }
+    } }
 
-    suspend fun remove(context: Context): Boolean = withContext(Dispatchers.IO) {
+    suspend fun remove(context: Context): Boolean = modelMutex.withLock { withContext(Dispatchers.IO) {
         val file = model(context)
         val removed = !file.exists() || file.delete()
         if (removed) File(context.cacheDir, "glyphix-local-model-cache").deleteRecursively()
         removed
-    }
+    } }
 
-    suspend fun answer(context: Context, prompt: String): String = withContext(Dispatchers.Default) {
+    suspend fun answer(context: Context, prompt: String): String = modelMutex.withLock { withContext(Dispatchers.Default) {
         check(supportedBuild() && compatibleArchitecture() && imported(context)) { "Local model is unavailable." }
         check(availableRam(context)) { "Not enough free memory right now. Close other apps and try again." }
         require(LocalAiPolicy.validInput(prompt)) { "Enter a short question." }
         val cache = File(context.cacheDir, "glyphix-local-model-cache").apply { mkdirs() }
         val instance = Class.forName(CLASS_NAME).getDeclaredConstructor().newInstance() as LocalAiBackend
         instance.answer(model(context), cache, prompt).take(LocalAiPolicy.MAX_OUTPUT).trim().ifBlank { "The model returned no text." }
-    }
+    } }
 }

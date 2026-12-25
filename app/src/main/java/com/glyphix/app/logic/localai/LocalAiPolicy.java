@@ -12,5 +12,5 @@ public final class LocalAiPolicy {
     public static boolean validModel(long size, String hash) { return size == MODEL_BYTES && MODEL_SHA256.equals(hash); }
     public static boolean enoughSpace(long bytes) { return bytes >= MODEL_BYTES + FREE_RESERVE; }
     public static boolean enoughRam(long bytes) { return bytes >= 1536L * 1024 * 1024; }
-    public static boolean validInput(String input) { return input != null && !input.isBlank() && input.length() <= MAX_INPUT; }
+    public static boolean validInput(String input) { return input != null && !input.trim().isEmpty() && input.length() <= MAX_INPUT; }
 }

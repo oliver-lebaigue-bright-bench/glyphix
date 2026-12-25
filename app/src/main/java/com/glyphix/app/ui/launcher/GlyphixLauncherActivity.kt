@@ -39,7 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.customAccessibilityActions
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -123,7 +123,7 @@ class GlyphixLauncherActivity : ComponentActivity() {
                     if (accepted) LauncherHome(
                         apps, loaded, loadFailed, favorites, gates, isHome, secureDevice,
                         onChooseHome = ::chooseHome, onHomeSettings = ::openHomeSettings,
-                        onGlyphix = ::openGlyphix, onLaunch = ::openApp,
+                        onGlyphix = ::openGlyphix, onAssistant = ::openAssistant, onLaunch = ::openApp,
                         onRefresh = ::loadApps,
                         onFavorite = ::toggleFavorite, onGate = ::toggleGate,
                         onExitPreview = { finish() }
@@ -183,6 +183,9 @@ class GlyphixLauncherActivity : ComponentActivity() {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
     }
 
+    private fun openAssistant() {
+        if (TermsStore.hasAccepted(this)) tryStart(Intent(this, com.glyphix.app.ui.assistant.GlyphixAssistantActivity::class.java))
+    }
     private fun tryStart(intent: Intent): Boolean = try {
         startActivity(intent)
         true
@@ -294,7 +297,7 @@ private fun LauncherNeedsSetup(onSetup: () -> Unit, onHomeSettings: () -> Unit, 
 private fun LauncherHome(
     apps: List<LauncherApp>, loaded: Boolean, loadFailed: Boolean, favorites: Set<String>, gates: Set<String>,
     isHome: Boolean, secureDevice: Boolean, onChooseHome: () -> Unit, onHomeSettings: () -> Unit,
-    onGlyphix: () -> Unit, onLaunch: (LauncherApp) -> Unit, onRefresh: () -> Unit,
+    onGlyphix: () -> Unit, onAssistant: () -> Unit, onLaunch: (LauncherApp) -> Unit, onRefresh: () -> Unit,
     onFavorite: (LauncherApp) -> Unit, onGate: (LauncherApp) -> Unit, onExitPreview: () -> Unit
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -315,6 +318,7 @@ private fun LauncherHome(
                 Text(DateFormat.getTimeInstance(DateFormat.SHORT).format(today), style = MaterialTheme.typography.displayMedium, maxLines = 1)
             }
             FilledTonalIconButton(onClick = onGlyphix) { Icon(Icons.Rounded.Home, "Open Glyphix device hub") }
+            IconButton(onClick = onAssistant) { Icon(Icons.Rounded.Psychology, "Open Glyphix Assistant") }
             IconButton(onClick = onHomeSettings) { Icon(Icons.Rounded.Settings, "Android Home settings") }
         }
         if (!isHome) {
@@ -373,7 +377,7 @@ private fun LauncherHome(
 @Composable
 private fun AppTile(app: LauncherApp, gated: Boolean, onOpen: () -> Unit, onOptions: () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).semantics {
-        customAccessibilityActions = listOf(CustomAccessibilityAction("App options") { onOptions(); true })
+        customActions = listOf(CustomAccessibilityAction("App options") { onOptions(); true })
     }.combinedClickable(onClick = onOpen, onLongClick = onOptions, onLongClickLabel = "App options").padding(vertical = 8.dp, horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
             if (app.icon != null) Image(app.icon.asImageBitmap(), null, Modifier.size(48.dp))

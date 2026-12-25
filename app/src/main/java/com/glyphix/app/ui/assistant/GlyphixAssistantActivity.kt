@@ -28,13 +28,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.glyphix.app.logic.assistant.AssistantCommands
 import com.glyphix.app.logic.assistant.AssistantCommands.Action
-import com.glyphix.app.logic.assistant.LocalAssistantInference
-import com.glyphix.app.logic.assistant.LocalAssistantProvider
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import com.glyphix.app.logic.device.DeviceReading
 import com.glyphix.app.logic.terms.TermsStore
 import com.glyphix.app.ui.MainActivity
@@ -192,7 +185,7 @@ class GlyphixAssistantActivity : ComponentActivity() {
             Text("Glyphix Assistant", style = MaterialTheme.typography.headlineMedium)
             Text("Local command helper · Preview", style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary)
-            Text(if (LocalAssistantInference.available() != null) "The command helper and optional local model are separate. Glyphix does not read other apps, record audio or send commands to a cloud service." else "This is not a generative AI or voice assistant. Glyphix processes only the text you submit; it does not read other apps, record audio or send commands to a cloud service.",
+            Text("The command helper and optional local text model are separate. Glyphix processes only text you submit; it does not read other apps, record audio or send commands to a cloud service.",
                 style = MaterialTheme.typography.bodyMedium)
             when {
                 !unlocked -> Text("Unlock your phone, then try again.")
@@ -235,63 +228,15 @@ class GlyphixAssistantActivity : ComponentActivity() {
                         SuggestionChip(onClick = { submit("open device hub") }, label = { Text("Device hub") })
                         SuggestionChip(onClick = { submit("wifi settings") }, label = { Text("Wi-Fi") })
                     }
-                    LocalAssistantInference.available()?.let { provider ->
-                        LocalModelPanel(provider)
-                    }
+                    OutlinedButton(onClick = {
+                        if (canUse()) startActivity(Intent(this@GlyphixAssistantActivity, GlyphixLocalAiActivity::class.java))
+                    }) { Text("Ask local AI (experimental)") }
                     if (answer.isNotBlank()) Card(Modifier.fillMaxWidth()) {
                         Text(answer, Modifier.padding(16.dp), style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }
             TextButton(onClick = { finish() }) { Text("Close assistant") }
-        }
-    }
-
-    /** Model output is deliberately never passed to execute(), the command parser or intents. */
-    @Composable
-    private fun LocalModelPanel(provider: LocalAssistantProvider) {
-        val scope = rememberCoroutineScope()
-        var prompt by remember { mutableStateOf("") }
-        var response by remember { mutableStateOf("") }
-        var running by remember { mutableStateOf(false) }
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Optional local model", style = MaterialTheme.typography.titleMedium)
-                Text("${provider.displayName} · Text suggestions only. Output may be incorrect and never runs actions.",
-                    style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(
-                    value = prompt,
-                    onValueChange = { prompt = it.take(512) },
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !running,
-                    label = { Text("Ask the local model") },
-                    maxLines = 4
-                )
-                Button(enabled = prompt.isNotBlank() && !running, onClick = {
-                    if (!canUse() || LocalAssistantInference.available() !== provider) return@Button
-                    val query = prompt.trim()
-                    prompt = ""
-                    running = true
-                    response = ""
-                    scope.launch {
-                        try {
-                            val answer = withTimeout(20_000L) {
-                                withContext(Dispatchers.IO) { provider.generate(query).take(1024) }
-                            }
-                            if (canUse()) response = answer.ifBlank { "No model answer." }
-                        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-                            response = "Local model timed out."
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            response = "The local model could not answer."
-                        } finally {
-                            running = false
-                        }
-                    }
-                }) { Text(if (running) "Processing…" else "Generate local text") }
-                if (response.isNotBlank()) Text(response, style = MaterialTheme.typography.bodyMedium)
-            }
         }
     }
 

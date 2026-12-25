@@ -26,7 +26,12 @@ jobs:
           cache: npm
           cache-dependency-path: website/package-lock.json
       - name: Test Essentials device readings
-        run: bash tests/essentials/run.sh
+        run: |
+          bash tests/essentials/run.sh
+          bash tests/launcher/run.sh
+          bash tests/assistant/run.sh
+          bash tests/localai/run.sh
+          python3 tests/android-auto/policy_test.py
       - name: Test release, clock, envelope queue and Studio preview
         run: bash tests/v2/run.sh
       - name: Test SDK public contracts and interop

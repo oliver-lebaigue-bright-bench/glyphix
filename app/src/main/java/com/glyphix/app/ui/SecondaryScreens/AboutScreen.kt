@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,6 +45,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -55,6 +57,13 @@ import coil3.compose.AsyncImage
 import com.glyphix.app.BuildConfig
 import com.glyphix.app.R
 import com.glyphix.app.ui.*
+import com.glyphix.app.logic.update.ContributorRefreshPolicy
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.util.Locale
+import java.util.Date
+import java.text.DateFormat
 
 @Composable
 internal fun AboutScreen(
@@ -73,28 +82,45 @@ internal fun AboutScreen(
         }
     }
 
-    // All contributors from oliver-lebaigue-bright-bench/glyphix since 2024-12-21 + core team
-    val glyphixContributors = listOf(
-        CreditEntry("Aleks-Levet", "Core Contributor · 501 commits", "Aleks-Levet"),
-        CreditEntry("Oliver Lebaigue", stringResource(R.string.credit_oliver_role) + " · 291 commits", "oliver-lebaigue-bright-bench"),
-        CreditEntry("rKyzen", stringResource(R.string.credit_rkyzen_role) + " · 52 commits", "rKyzen"),
-        CreditEntry("Nicouschulas", "Glyphix Contributor · 32 commits", "Nicouschulas"),
-        CreditEntry("m_uvex", stringResource(R.string.credit_muvex_role) + " · 21 commits", "m-uvex"),
-        CreditEntry("Colm Lenehan", "Glyphix Contributor · 19 commits", "colmlenehan-gh"),
-        CreditEntry("Oliver Lebaigue (Alt)", "Glyphix Contributor · 17 commits", "oliver-lebaigue-2-bright-bench"),
-        CreditEntry("cookiedcdev", "Glyphix Contributor · 17 commits", "cookiedcdev"),
-        CreditEntry("bugycugy", "Glyphix Contributor · 9 commits", "bugycugy"),
-        CreditEntry("Interlastic", "Glyphix Contributor · 8 commits", "Interlastic"),
-        CreditEntry("Earendel-lab", "Glyphix Contributor · 7 commits", "Earendel-lab"),
-        CreditEntry("hrenpoymikto", stringResource(R.string.credit_hrenpoymikto_role) + " · 4 commits", "hrenpoymikto"),
-        CreditEntry("AbdullahMRiad", "Glyphix Contributor · 4 commits", "AbdullahMRiad"),
-        CreditEntry("SebiAi", "Glyphix Contributor · 3 commits", "SebiAi"),
-        CreditEntry("MystiKitsu", "Glyphix Contributor · 3 commits", "MystiKitsu"),
-        CreditEntry("P.1749", stringResource(R.string.credit_p1749_role) + " · 2 commits", "p-1749"),
-        CreditEntry("nyxalune", "Glyphix Contributor · 1 commit", "nyxalune"),
+    val context = LocalContext.current.applicationContext
+    var contributorSnapshot by remember { mutableStateOf<GitHubContributorStats.Snapshot?>(null) }
+    LaunchedEffect(context) {
+        while (true) {
+            contributorSnapshot = withContext(Dispatchers.IO) { GitHubContributorStats.refresh(context) }
+            delay(ContributorRefreshPolicy.INTERVAL_MS)
+        }
+    }
+
+    // Curated attribution stays visible even if live GitHub counts are unavailable.
+    val glyphixCredits = listOf(
+        CreditEntry("Aleks-Levet", "Core Contributor", "Aleks-Levet"),
+        CreditEntry("Oliver Lebaigue", stringResource(R.string.credit_oliver_role), "oliver-lebaigue-bright-bench"),
+        CreditEntry("rKyzen", stringResource(R.string.credit_rkyzen_role), "rKyzen"),
+        CreditEntry("Nicouschulas", "Glyphix Contributor", "Nicouschulas"),
+        CreditEntry("m_uvex", stringResource(R.string.credit_muvex_role), "m-uvex"),
+        CreditEntry("Colm Lenehan", "Glyphix Contributor", "colmlenehan-gh"),
+        CreditEntry("Oliver Lebaigue (Alt)", "Glyphix Contributor", "oliver-lebaigue-2-bright-bench"),
+        CreditEntry("cookiedcdev", "Glyphix Contributor", "cookiedcdev"),
+        CreditEntry("bugycugy", "Glyphix Contributor", "bugycugy"),
+        CreditEntry("Interlastic", "Glyphix Contributor", "Interlastic"),
+        CreditEntry("Earendel-lab", "Glyphix Contributor", "Earendel-lab"),
+        CreditEntry("hrenpoymikto", stringResource(R.string.credit_hrenpoymikto_role), "hrenpoymikto"),
+        CreditEntry("AbdullahMRiad", "Glyphix Contributor", "AbdullahMRiad"),
+        CreditEntry("SebiAi", "Glyphix Contributor", "SebiAi"),
+        CreditEntry("MystiKitsu", "Glyphix Contributor", "MystiKitsu"),
+        CreditEntry("P.1749", stringResource(R.string.credit_p1749_role), "p-1749"),
+        CreditEntry("nyxalune", "Glyphix Contributor", "nyxalune"),
         CreditEntry("GabiBrawl", stringResource(R.string.credit_gabibrawl_role), "gabibrawl"),
         CreditEntry("Logan Hills", stringResource(R.string.credit_social_media_role), null),
     )
+
+    val counts = contributorSnapshot?.counts.orEmpty()
+    val known = glyphixCredits.mapNotNull { it.githubUsername?.lowercase(Locale.ROOT) }.toSet()
+    val additional = counts.keys.filterNot { it in known }.map { CreditEntry(it, "Glyphix Contributor", it) }
+    val glyphixContributors = (glyphixCredits + additional).sortedByDescending { counts[it.githubUsername?.lowercase(Locale.ROOT)] ?: -1 }.map { credit ->
+        val count = counts[credit.githubUsername?.lowercase(Locale.ROOT)]
+        if (count != null) credit.copy(role = credit.role + " · $count ${if (count == 1) "commit" else "commits"}") else credit
+    }
 
     // All contributors from shubh72010/Greeny-Goblins (JusPlayer / ArchiveTune) since 2024-12-21
     val jusPlayerContributors = listOf(
@@ -321,6 +347,12 @@ internal fun AboutScreen(
             }
 
             SectionHeader(text = "Glyphix Contributors (${glyphixContributors.size})")
+            Text(
+                contributorSnapshot?.let { "GitHub default-branch counts · last synced ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it.fetchedAt))}. Refreshes hourly while open." }
+                    ?: "Live GitHub counts unavailable. Credits are retained without outdated numbers.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             ContributorsCardList(credits = glyphixContributors, onOpenUrl = { uriHandler.openUri(it) })
 
             SectionHeader(text = "JusPlayer · Greeny-Goblins Contributors (${jusPlayerContributors.size})")

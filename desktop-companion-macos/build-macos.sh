@@ -31,6 +31,10 @@ if [ -f "NativeAudio/glyphix_mac_audio_lib.swift" ] && command -v swiftc >/dev/n
         "NativeAudio/glyphix_mac_audio_lib.swift" \
         -o "${BUNDLE_DIR}/Contents/MacOS/libGlyphixMacAudio.dylib"
 fi
+if [[ "${GLYPHIX_ENABLE_PROJECTM:-1}" == 1 ]]; then
+    PM_ARCH=$([ "${RID}" = "osx-x64" ] && echo "x86_64" || echo "arm64")
+    bash ProjectM/build-preview.sh "$PM_ARCH" "${BUNDLE_DIR}/Contents/MacOS/projectm"
+fi
 chmod +x "${BUNDLE_DIR}/Contents/MacOS/GlyphixDesktopCompanion"
 cp Assets/app_icon.png "${BUNDLE_DIR}/Contents/Resources/app_icon.png"
 codesign --force --deep --sign - "${BUNDLE_DIR}" 2>/dev/null || true

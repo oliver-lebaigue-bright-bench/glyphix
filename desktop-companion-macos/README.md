@@ -28,3 +28,11 @@ chmod +x build-macos.sh
 ```
 
 Settings are persisted to `~/Library/Application Support/Glyphix/desktop-companion-settings.json`.
+
+## Worlds · projectM preview (Glyphix 2)
+
+The macOS companion now includes an optional, in-app MilkDrop-style visualizer using **official projectM 4.1.8**. Open the **Worlds · projectM** button, then choose **Render still** for the default reduced-motion mode or **Start gentle live preview** after explicitly starting Desktop Only capture. Stopping capture, stopping the preview, losing focus or closing the window ends the live renderer and discards the latest local audio hop. The renderer does not start a capture, stream audio, play audio, connect to network devices or activate lights. Its isolated native process receives a bounded, transient local PCM hop and returns a dim 320×180 bitmap at most twice per second. It loads only an original Glyphix preset; no external preset packs or media are fetched. Visual precautions do not guarantee photosensitive safety.
+
+`build-macos.sh osx-arm64` (or `osx-x64`) builds this feature by default using CMake and the installed Xcode command line tools. The bundled projectM/SDL2 libraries are built dynamically from SHA-256-pinned official source releases, with separate notices and complete corresponding source archives. All downloads and intermediates are contained in the checkout's ignored `.artifacts/projectm-build` directory (override via `GLYPHIX_PROJECTM_BUILD_DIR`). Set `GLYPHIX_ENABLE_PROJECTM=0` for an explicitly reduced package; its Worlds dialog accurately reports missing support. No system libraries are installed. For a produced bundle, run its `Contents/MacOS/GlyphixDesktopCompanion --projectm-smoke-test` executable to exercise the real native renderer and managed image decoder with silence and check PCM opt-in/stop behavior. The smoke does not open a window or start hardware or capture.
+
+This integration is implemented and tested on Apple Silicon macOS. Intel macOS uses the same architecture-selecting build script and remains unverified. Windows, Linux, Android and TV keep their existing visual paths; equivalent native projectM integration there is future work, not claimed parity. See `ProjectM/THIRD-PARTY-NOTICES.txt` for LGPL and SDL2 terms; projectM remains replaceable as a dynamically linked library, separate from the MIT Glyphix adapter.

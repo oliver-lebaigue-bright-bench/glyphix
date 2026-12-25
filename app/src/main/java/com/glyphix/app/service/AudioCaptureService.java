@@ -1502,6 +1502,7 @@ public class AudioCaptureService extends Service {
         mIntegratedMusicReady = false;
         mMusicGeneration.incrementAndGet();
         mMusicFrame.set(null);
+        com.glyphix.app.logic.worlds.StereoVisualPreview.reset();
         if (mSmartSource != null) mSmartSource.stop();
         mCapturing = false; setRunning(false); updateOverlayVisibility();
         syncStatsToGlobal();
@@ -2015,11 +2016,12 @@ public class AudioCaptureService extends Service {
     private final java.util.concurrent.atomic.AtomicBoolean mMusicDrainPosted =
             new java.util.concurrent.atomic.AtomicBoolean();
     private static final class IntegratedMusicFrame {
-        final short[] samples;
+        final short[] samples, left, right;
         final int sampleRate;
         final int generation;
-        IntegratedMusicFrame(short[] samples, int sampleRate, int generation) {
+        IntegratedMusicFrame(short[] samples, int sampleRate, int generation, short[] left, short[] right) {
             this.samples = samples; this.sampleRate = sampleRate; this.generation = generation;
+            this.left = left; this.right = right;
         }
     }
     private final java.util.concurrent.atomic.AtomicInteger mMusicGeneration =
@@ -2034,11 +2036,17 @@ public class AudioCaptureService extends Service {
 
     /** Bounded latest-frame mailbox; the player thread never runs FFT or hardware work. */
     public void submitIntegratedMusicPcm(short[] mono, int sampleRate) {
+        submitIntegratedMusicPcm(mono, sampleRate, null, null);
+    }
+    public void submitIntegratedMusicPcm(short[] mono, int sampleRate, short[] left, short[] right) {
         boolean acceptsMusicPcm = (mCaptureSource == CaptureSource.SIMPMUSIC)
                 || (mCaptureSource == CaptureSource.SMART && (mSmartSource == null || !mSmartSource.isDatabasePlayback()));
         if (!mIntegratedMusicReady || !mCapturing || !acceptsMusicPcm || mono.length == 0
                 || mono.length > 8192 || sampleRate < 8000 || sampleRate > 192000) return;
-        mMusicFrame.set(new IntegratedMusicFrame(mono.clone(), sampleRate, mMusicGeneration.get()));
+        boolean stereo = com.glyphix.app.logic.worlds.StereoVisualPreview.requested()
+                && left != null && right != null && left.length == mono.length && right.length == mono.length;
+        mMusicFrame.set(new IntegratedMusicFrame(mono.clone(), sampleRate, mMusicGeneration.get(),
+                stereo ? left.clone() : null, stereo ? right.clone() : null));
         scheduleIntegratedMusicDrain();
     }
     private void scheduleIntegratedMusicDrain() {
@@ -2065,6 +2073,8 @@ public class AudioCaptureService extends Service {
                     return;
                 }
             }
+            // Stereo values are only consumed locally and never sent to PC or Live Mesh.
+            com.glyphix.app.logic.worlds.StereoVisualPreview.offer(frame.left, frame.right, frame.sampleRate, SystemClock.elapsedRealtime());
             sendPcmToPc(frame.samples, frame.samples.length);
             AudioProcessor.AudioFrameResult result = mAudioProcessor.processAudioFrame(
                     frame.samples, frame.samples.length, mVisualizerConfig,

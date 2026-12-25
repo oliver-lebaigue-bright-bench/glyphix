@@ -282,9 +282,10 @@ class NativeMusicFeature(
                 AudioCaptureService.sInstance?.submitIntegratedMusicPcm(samples, rate)
             }
         }
-        GlyphixPcmBridge.sink = { samples, rate ->
+        GlyphixPcmBridge.stereoRequested = { com.glyphix.app.logic.worlds.StereoVisualPreview.requested() }
+        GlyphixPcmBridge.sink = { samples, rate, left, right ->
             if (_activeEngine.value == MusicEngine.SIMPMUSIC) {
-                AudioCaptureService.sInstance?.submitIntegratedMusicPcm(samples, rate)
+                AudioCaptureService.sInstance?.submitIntegratedMusicPcm(samples, rate, left, right)
             }
         }
 

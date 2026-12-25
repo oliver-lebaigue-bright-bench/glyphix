@@ -3,7 +3,7 @@ new file mode 100644
 index 0000000..69ffc94
 --- /dev/null
 +++ b/media/media3/src/main/java/com/maxrave/media3/audio/GlyphixPcmAudioProcessor.kt
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,36 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +package com.maxrave.media3.audio
 +
@@ -14,7 +14,8 @@ index 0000000..69ffc94
 +import java.nio.ByteBuffer
 +
 +object GlyphixPcmBridge {
-+    @Volatile var sink: ((ShortArray, Int) -> Unit)? = null
++    @Volatile var sink: ((ShortArray, Int, ShortArray?, ShortArray?) -> Unit)? = null
++    @Volatile var stereoRequested: (() -> Boolean)? = null
 +}
 +
 +/** Pass-through tap. FFT and device work run on Glyphix's worker, never here. */
@@ -33,9 +34,9 @@ index 0000000..69ffc94
 +        val copy = output.asReadOnlyBuffer()
 +        val floats = inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
 +        while (copy.remaining() >= inputAudioFormat.channelCount * if (floats) 4 else 2) {
-+            val mono = GlyphixPcmDecoder.readMono(copy, inputAudioFormat.channelCount, floats, 8192)
++            val frame = GlyphixPcmDecoder.readFrame(copy, inputAudioFormat.channelCount, floats, 8192, GlyphixPcmBridge.stereoRequested?.invoke() == true)
 +            // A failed visualisation must not interrupt playback.
-+            try { listener(mono, inputAudioFormat.sampleRate) } catch (_: RuntimeException) { }
++            try { listener(frame.mono, inputAudioFormat.sampleRate, frame.left, frame.right) } catch (_: RuntimeException) { }
 +        }
 +    }
 +}
@@ -44,7 +45,7 @@ new file mode 100644
 index 0000000..2648a0c
 --- /dev/null
 +++ b/media/media3/src/main/java/com/maxrave/media3/audio/GlyphixPcmDecoder.java
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,43 @@
 +// SPDX-License-Identifier: GPL-3.0-only
 +package com.maxrave.media3.audio;
 +
@@ -54,22 +55,38 @@ index 0000000..2648a0c
 +/** Android-independent PCM downmix, shared by the tap and host-side tests. */
 +public final class GlyphixPcmDecoder {
 +    private GlyphixPcmDecoder() {}
++    /** Raw stereo is retained only for an explicitly active local visual preview. */
++    public static final class Frame {
++        public final short[] mono, left, right;
++        private Frame(short[] mono, short[] left, short[] right) { this.mono=mono; this.left=left; this.right=right; }
++    }
 +    public static short[] readMono(ByteBuffer input, int channels, boolean floats, int maxFrames) {
++        return readFrame(input, channels, floats, maxFrames, false).mono;
++    }
++    public static Frame readFrame(ByteBuffer input, int channels, boolean floats, int maxFrames, boolean retainStereo) {
 +        if (channels < 1 || channels > 32 || maxFrames < 1) throw new IllegalArgumentException("Invalid PCM format");
 +        input.order(ByteOrder.LITTLE_ENDIAN);
 +        int count = Math.min(maxFrames, input.remaining() / (channels * (floats ? 4 : 2)));
 +        short[] result = new short[count];
++        short[] left = retainStereo && channels == 2 ? new short[count] : null;
++        short[] right = left == null ? null : new short[count];
 +        for (int frame = 0; frame < count; frame++) {
 +            double sum = 0;
 +            for (int channel = 0; channel < channels; channel++) {
++                double sample;
 +                if (floats) {
 +                    float value = input.getFloat();
-+                    sum += Float.isFinite(value) ? Math.max(-1.0, Math.min(1.0, value)) * 32767.0 : 0.0;
-+                } else sum += input.getShort();
++                    sample = Float.isFinite(value) ? Math.max(-1.0, Math.min(1.0, value)) * 32767.0 : 0.0;
++                } else sample = input.getShort();
++                sum += sample;
++                if (left != null) {
++                    short quantized = (short) Math.max(-32768, Math.min(32767, Math.round(sample)));
++                    if (channel == 0) left[frame] = quantized; else right[frame] = quantized;
++                }
 +            }
 +            result[frame] = (short) Math.max(-32768, Math.min(32767, Math.round(sum / channels)));
 +        }
-+        return result;
++        return new Frame(result, left, right);
 +    }
 +}
 diff --git a/media/media3/src/main/java/com/maxrave/media3/di/Media3ServiceModule.kt b/media/media3/src/main/java/com/maxrave/media3/di/Media3ServiceModule.kt

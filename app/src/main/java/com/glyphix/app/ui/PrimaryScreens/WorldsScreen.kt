@@ -30,6 +30,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.glyphix.app.logic.mesh.MeshViewerController
 import com.glyphix.app.logic.mesh.MeshLocalHost
+import com.glyphix.app.logic.worlds.StereoVisualPreview
 import com.glyphix.app.logic.worlds.WorldEnvelope
 import com.glyphix.app.logic.worlds.WorldGeometry
 import com.glyphix.app.logic.worlds.WorldMotion
@@ -102,6 +103,11 @@ internal fun WorldsScreen(onDismiss: () -> Unit, localVisuals: () -> FloatArray 
         }
     }
 
+    DisposableEffect(active, paused, fromLocal) {
+        StereoVisualPreview.setRequested(active && !paused && fromLocal)
+        onDispose { StereoVisualPreview.setRequested(false) }
+    }
+
     // One slow update loop, regardless of scene type or source. No animation clock or
     // external capture is started. The mesh controller clears expired visual data.
     LaunchedEffect(active, paused, fromMesh, fromLocal, reduced, viewer) {
@@ -112,7 +118,11 @@ internal fun WorldsScreen(onDismiss: () -> Unit, localVisuals: () -> FloatArray 
             envelope = if (fromMesh) {
                 if (viewerState == MeshViewerController.State.CONNECTED) WorldEnvelope.mono(viewer.preview())
                 else WorldEnvelope.silence()
-            } else if (fromLocal) WorldEnvelope.mono(MeshLocalHost.visualBands(localVisuals())) else WorldEnvelope.sample(demoLeft, demoRight)
+            } else if (fromLocal) {
+                val levels = localVisuals()
+                if (levels.isEmpty()) WorldEnvelope.silence()
+                else StereoVisualPreview.current(SystemClock.elapsedRealtime()) ?: WorldEnvelope.mono(MeshLocalHost.visualBands(levels))
+            } else WorldEnvelope.sample(demoLeft, demoRight)
             frame = motion.update(envelope, SystemClock.elapsedRealtime(), reduceMotion || systemReduced)
             delay(WorldMotion.MIN_INTERVAL_MS)
         }
@@ -198,7 +208,7 @@ internal fun WorldsScreen(onDismiss: () -> Unit, localVisuals: () -> FloatArray 
             Spacer(Modifier.height(8.dp))
             if (fromLocal) {
                 Text("Existing capture", style = MaterialTheme.typography.titleMedium)
-                Text("Uses already-computed visual levels. Start the regular visualizer first; silence is shown when capture stops. The phone capture is mono.", style = MaterialTheme.typography.bodySmall)
+                Text("Uses already-computed visual levels. Start the regular visualizer first; silence is shown when capture stops. Real stereo is available only when the integrated SimpMusic source supplies two channels; other sources remain centred mono.", style = MaterialTheme.typography.bodySmall)
             } else if (!fromMesh) {
                 Text("Static stereo reference", style = MaterialTheme.typography.titleMedium)
                 Text(
@@ -264,7 +274,7 @@ internal fun WorldsScreen(onDismiss: () -> Unit, localVisuals: () -> FloatArray 
             Spacer(Modifier.height(8.dp))
             val balance = envelope.balance()
             Text(
-                if (paused) "Preview stopped" else if (fromMesh || fromLocal) "Centred · mono source" else
+                if (paused) "Preview stopped" else if (!envelope.isStereo()) "Centred · mono source" else
                     when {
                         abs(balance) < .05f -> "Centred"
                         balance < 0f -> "${(abs(balance) * 100).roundToInt()}% left"
@@ -273,7 +283,8 @@ internal fun WorldsScreen(onDismiss: () -> Unit, localVisuals: () -> FloatArray 
                 style = MaterialTheme.typography.headlineSmall
             )
             Text(
-                if (fromMesh || fromLocal) "Independent stereo lanes are unavailable in this source."
+                if (!envelope.isStereo()) "Independent stereo lanes are unavailable in this source."
+                else if (fromLocal) "Real independent left and right visual bands · local only"
                 else "Two independent reference lanes · no sound",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )

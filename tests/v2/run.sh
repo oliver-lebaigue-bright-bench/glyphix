@@ -11,7 +11,7 @@ java_bin=${JAVA_HOME:+"$JAVA_HOME/bin/"}java
   app/src/main/java/com/glyphix/app/logic/worlds/*.java \
   app/src/main/java/com/glyphix/app/logic/safety/*.java \
   tests/release/*.java tests/mesh/*.java tests/studio/*.java tests/worlds/*.java tests/safety/*.java
-for suite in ReleaseVersionTest ReleaseAssetsTest UpdatePolicyTest SpectrumFrameTest MeshClockTest MeshPlaybackBufferTest LightTimelineTest TimelineCodecTest TorchSafetyLimiterTest MeshPairingTest MeshRecordTest MeshHubTest StudioEditorTest StudioProjectCodecTest StudioDraftStoreTest WorldsTest; do
+for suite in ReleaseVersionTest ReleaseAssetsTest UpdatePolicyTest SpectrumFrameTest MeshClockTest MeshPlaybackBufferTest LightTimelineTest TimelineCodecTest TorchSafetyLimiterTest MeshPairingTest MeshRecordTest MeshHubTest StudioEditorTest StudioProjectCodecTest StudioDraftStoreTest WorldsTest StereoVisualPreviewTest; do
   "$java_bin" -cp "$out" "$suite"
 done
 keytool_bin=${JAVA_HOME:+"$JAVA_HOME/bin/"}keytool

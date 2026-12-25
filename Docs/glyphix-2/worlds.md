@@ -5,8 +5,7 @@ scenes use bounded projected 3D wireframes, not generated pictures or audio. A s
 left/right reference envelope provides an offline test source; it does not play or create
 music. The Live Mesh source reads the existing authenticated session's eight normalized
 visual bands. Live Mesh v1 is mono; the UI accurately labels it as centred input, and the
-stereo analyser never invents independent left/right channels. Separate eight-band spatial
-lanes are supported by the local API for an eventual stereo producer.
+stereo analyser never invents independent left/right channels. Separate eight-band spatial lanes are now supported by the existing SimpMusic PCM tap for genuine two-channel playback while the user explicitly selects the Worlds Capture preview.
 
 Reduced motion is on by default and freezes the 3D composition in a neutral pose. World
 previews honour the system animation-off setting; the visual canvas has a fixed dim background
@@ -27,3 +26,5 @@ Pure Java checks: compile the three files under
 Physical Android validation remains necessary before release.
 
 The phone Worlds screen also accepts the existing local visualizer magnitudes, without starting capture; mono input is shown as centred and is cleared when capture stops.
+
+The preview retains stereo only while Capture is selected and foreground-active, computes at most one bounded 2,048-frame analysis per 500 ms, and retains only two eight-band visual envelopes. No new capture permission, raw audio storage, network transmission, or physical output is introduced. Other music/capture engines and >2-channel inputs remain honestly labelled centred mono; stale or stopped audio clears stereo data. On-device verification is still required.

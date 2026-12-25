@@ -105,6 +105,8 @@ namespace GlyphixDesktopCompanion
         private volatile bool _isStreaming;
         private volatile Glyphix.LiveMesh.NativeMeshHost? _meshHost;
         private Window? _meshWindow;
+        private volatile Glyphix.LedFx.LedFxAmbientSession? _ledFx;
+        private Window? _ledFxWindow;
         private Window? _projectMWindow;
         private readonly ProjectMPcmMailbox _projectMPcm = new();
         private volatile SyncMode _syncMode = SyncMode.DesktopOnly;
@@ -612,7 +614,7 @@ namespace GlyphixDesktopCompanion
         private void OnAudioFrameAnalyzed(AudioAnalysisFrame frame)
         {
             if (!_isStreaming) return;
-            if (_syncMode == SyncMode.DesktopOnly) _meshHost?.PublishSpectrum(frame.Spectrum);
+            if (_syncMode == SyncMode.DesktopOnly) { _meshHost?.PublishSpectrum(frame.Spectrum); _ledFx?.PublishSpectrum(frame.Spectrum); }
 
             HeaderConfig cfg = _activeDefaultHeaderConfig;
             float decay = _audioEngine.DecayRate;
@@ -1257,6 +1259,7 @@ namespace GlyphixDesktopCompanion
 
         private void StopStreaming()
         {
+            StopLedFx();
             StopMesh();
             _projectMWindow?.Close();
             _isStreaming = false;
@@ -2172,6 +2175,7 @@ namespace GlyphixDesktopCompanion
 
         private void Window_Closing(object? sender, WindowClosingEventArgs e)
         {
+            StopLedFx();
             StopMesh();
             _projectMWindow?.Close();
             _renderTimer.Stop();

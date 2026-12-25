@@ -1,6 +1,6 @@
 # LedFx ambient room integration (development)
 
-The Linux and Windows desktop companions can send conservative, temporary room-light overlays to a **separately installed, local LedFx** service. Existing Glyphix capture and spectrum calculations feed the bridge; this feature never starts a microphone or recording, sends no PCM, track metadata, account information or identifiers outside this computer, and does not discover network hardware. No additional copy of LedFx or WLED is included.
+The Linux, macOS and Windows desktop companions can send conservative, temporary room-light overlays to a **separately installed, local LedFx** service. Existing Glyphix capture and spectrum calculations feed the bridge; this feature never starts a microphone or recording, sends no PCM, track metadata, account information or identifiers outside this computer, and does not discover network hardware. No additional copy of LedFx or WLED is included.
 
 ## Setup
 

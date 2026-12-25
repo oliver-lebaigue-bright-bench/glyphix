@@ -184,6 +184,7 @@
                                 </StackPanel>
                             </Button>
                             <Button Content="Live Mesh" Click="Mesh_Click" Margin="0,8,0,0" HorizontalAlignment="Stretch"/>
+                            <Button Content="LedFx ambient" Click="LedFx_Click" Margin="0,8,0,0" HorizontalAlignment="Stretch"/>
                             <Button Content="Worlds · projectM" Click="ProjectM_Click" Margin="0,6,0,0" HorizontalAlignment="Stretch"/>
                         </StackPanel>
                     </Grid>

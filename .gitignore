@@ -22,3 +22,7 @@ app/release/
 
 # Local release-candidate APK outputs
 dist/
+
+# Local native LedFx test output
+/tests/ledfx-native/bin/
+/tests/ledfx-native/obj/

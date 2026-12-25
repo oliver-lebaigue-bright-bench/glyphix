@@ -609,9 +609,10 @@ public class AudioCaptureService extends Service {
         final float flashlightPeak;
         final AudioProcessor.VisualizerConfig config;
         final int configVersion;
+        final int captureGeneration;
         final long dueAtMs;
 
-        PendingFrame(float[] uniqueMagnitudes, int[] rawFFT, int[] decayedFFT, float hapticPeak, float uiPeak, float flashlightPeak, AudioProcessor.VisualizerConfig config, int configVersion, long dueAtMs) {
+        PendingFrame(float[] uniqueMagnitudes, int[] rawFFT, int[] decayedFFT, float hapticPeak, float uiPeak, float flashlightPeak, AudioProcessor.VisualizerConfig config, int configVersion, int captureGeneration, long dueAtMs) {
             this.uniqueMagnitudes = uniqueMagnitudes;
             this.rawFFT = rawFFT;
             this.decayedFFT = decayedFFT;
@@ -620,6 +621,7 @@ public class AudioCaptureService extends Service {
             this.flashlightPeak = flashlightPeak;
             this.config = config;
             this.configVersion = configVersion;
+            this.captureGeneration = captureGeneration;
             this.dueAtMs = dueAtMs;
         }
     }
@@ -646,6 +648,7 @@ public class AudioCaptureService extends Service {
         termsRuntimeInitialized = true;
         sInstance = this;
         mSmartSource = new com.glyphix.app.logic.smartcapture.SmartSourceSession(this, magnitudes -> {
+            if (!mCapturing || mCaptureSource != CaptureSource.SMART) return kotlin.Unit.INSTANCE;
             mRenderingSmartFrame = true;
             try { processFrame(magnitudes, 0f, mVisualizerConfig, mPresetConfigVersion.get()); }
             finally { mRenderingSmartFrame = false; }
@@ -666,7 +669,7 @@ public class AudioCaptureService extends Service {
         mAudioDeviceManager = new AudioDeviceManager(this, this::refreshLatencyForCurrentAudioRoute);
         mSelectedDevice = DeviceProfile.detectDevice();
         // Unknown hardware remains unknown; haptics and flashlight still work.
-        mLatencyCompensationMs = loadLatencyCompensationMs(this, mSelectedDevice);
+        mLatencyCompensationMs = com.glyphix.app.logic.safety.CaptureFramePolicy.latency(loadLatencyCompensationMs(this, mSelectedDevice));
         mGamma = loadGamma(this);
         SharedPreferences appPrefs = getSharedPreferences(APP_PREFS_NAME, MODE_PRIVATE);
         mMaxBrightness = clampGlyphBrightness(appPrefs.getInt("max_brightness", MAX_GLYPH_BRIGHTNESS));
@@ -923,6 +926,7 @@ public class AudioCaptureService extends Service {
     public void setReadMethod(AudioProcessor.ReadMethod method) { if (mAudioProcessor != null) mAudioProcessor.setReadMethod(method); }
 
     public void setLatencyCompensationMs(int latencyMs) {
+        latencyMs = com.glyphix.app.logic.safety.CaptureFramePolicy.latency(latencyMs);
         if (mLatencyCompensationMs != latencyMs) {
             mLatencyCompensationMs = latencyMs;
             mPresetConfigVersion.incrementAndGet();
@@ -1218,7 +1222,7 @@ public class AudioCaptureService extends Service {
         boolean stopped = false;
         synchronized (mTorchOutputLock) {
             if (!mCapturing || !mFlashlightEnabled) return;
-            if (frame.configVersion != mPresetConfigVersion.get()) return; // Cannot extend a torch deadline.
+            if (!isCurrentFrame(frame)) return; // A retired session cannot extend a torch deadline.
             if (!TorchSessionConsent.isAllowed() || mFlashlightEngine == null
                     || !mTorchWatchdog.acceptFrame(frame.dueAtMs, SystemClock.elapsedRealtime())) {
                 disableTorchLocked();
@@ -1295,11 +1299,11 @@ public class AudioCaptureService extends Service {
 
     private void startCaptureInternal(CaptureSource source, int resultCode, Intent data) {
         if (!termsRuntimeInitialized || !com.glyphix.app.logic.terms.TermsStore.hasAccepted(this)) return;
-        mCaptureSource = source;
         MediaProjectionManager projectionManager = null;
         if (source == CaptureSource.INTERNAL) projectionManager = (MediaProjectionManager) getSystemService(MEDIA_PROJECTION_SERVICE);
         synchronized (mCaptureLock) {
             stopCaptureLocked();
+            mCaptureSource = source;
             if ((source == CaptureSource.INTERNAL || source == CaptureSource.MIC)
                     && ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 abortCaptureStartLocked("Microphone/audio permission is required for this source.");
@@ -1522,6 +1526,10 @@ public class AudioCaptureService extends Service {
         mSessionGlyphMs = 0; mSessionHapticMs = 0; mSessionFlashlightMs = 0;
 
         shutdownCaptureExecutor(); releaseAudioRecord(); releaseVisualizer(); releaseProjection();
+        synchronized (mFftLock) {
+            mLatestMagnitudes = new float[512]; mLatestRawFFT = new int[512]; mLatestDecayedFFT = new int[512];
+        }
+        mLatestHapticPeak = 0; mLatestUiPeak = 0; mLatestFlashlightPeak = 0;
         turnOffGlyphs(); resetVisualizerState(); stopForeground(STOP_FOREGROUND_REMOVE);
     }
     private void releaseAudioRecord() {
@@ -1681,12 +1689,30 @@ public class AudioCaptureService extends Service {
             mSessionOpen = false;
         }
     }
+    private boolean isCurrentFrame(PendingFrame frame) {
+        return com.glyphix.app.logic.safety.CaptureFramePolicy.current(mCapturing, frame.captureGeneration,
+                mMusicGeneration.get(), frame.configVersion, mPresetConfigVersion.get());
+    }
+    private void enqueuePendingFrame(PendingFrame frame) {
+        synchronized (mVisualizerPendingFrames) {
+            if (!isCurrentFrame(frame)) return;
+            com.glyphix.app.logic.safety.CaptureFramePolicy.offerBounded(mVisualizerPendingFrames, frame);
+            dispatchDueFrames(mVisualizerPendingFrames);
+        }
+    }
     private void dispatchDueFrames(ArrayDeque<PendingFrame> pendingFrames) {
         if (pendingFrames == null) return; long nowMs = SystemClock.elapsedRealtime(); PendingFrame latestDueFrame = null;
-        while (!pendingFrames.isEmpty()) { PendingFrame frame = pendingFrames.peekFirst(); if (frame == null || frame.dueAtMs > nowMs) break; latestDueFrame = pendingFrames.removeFirst(); }
-        if (latestDueFrame != null) {
+        while (!pendingFrames.isEmpty()) {
+            PendingFrame frame = pendingFrames.peekFirst();
+            if (!isCurrentFrame(frame)) { pendingFrames.removeFirst(); continue; }
+            if (frame.dueAtMs > nowMs) break;
+            latestDueFrame = pendingFrames.removeFirst();
+        }
+        if (latestDueFrame != null && isCurrentFrame(latestDueFrame)) {
             try {
                 synchronized (mFftLock) {
+                    if (latestDueFrame.rawFFT == null || latestDueFrame.rawFFT.length < 512
+                            || latestDueFrame.decayedFFT == null || latestDueFrame.decayedFFT.length < 512) return;
                     mLatestRawFFT = latestDueFrame.rawFFT;
                     mLatestDecayedFFT = latestDueFrame.decayedFFT;
                     float[] mags = new float[512];
@@ -1714,7 +1740,9 @@ public class AudioCaptureService extends Service {
                         mBeatDetectionEngine.performHapticFeedback(mLatestMagnitudes, mHapticRange);
                     }
                 }
+                if (!isCurrentFrame(latestDueFrame)) return;
                 applyTorchFrame(latestDueFrame);
+                if (!isCurrentFrame(latestDueFrame)) return;
                 processFrame(latestDueFrame.uniqueMagnitudes, latestDueFrame.hapticPeak, latestDueFrame.config, latestDueFrame.configVersion);
             } catch (Exception e) { Log.e(TAG, "Error dispatching frame", e); }
         }
@@ -1742,7 +1770,7 @@ public class AudioCaptureService extends Service {
                 } catch (Throwable ignored) {}
                 if (mVisualizer.setDataCaptureListener(new Visualizer.OnDataCaptureListener() {
                     @Override public void onWaveFormDataCapture(Visualizer v, byte[] w, int sr) {
-                        if (mCapturing && generation == mMusicGeneration.get()) processVisualizerWaveform(w, sr);
+                        if (mCapturing && generation == mMusicGeneration.get()) processVisualizerWaveform(w, sr, generation);
                     }
                     @Override public void onFftDataCapture(Visualizer v, byte[] f, int sr) {}
                 }, Visualizer.getMaxCaptureRate(), true, false) != Visualizer.SUCCESS)
@@ -1765,31 +1793,21 @@ public class AudioCaptureService extends Service {
     }
 
     public void pushSpotifyFrame(float[] magnitudes, float peak) {
-        if (!mCapturing) {
-            mCapturing = true;
-            setRunning(true);
-            ensureGlyphSession();
+        // A provider callback never starts a capture or fabricates spectrum bins.
+        int generation = mMusicGeneration.get();
+        if (!mCapturing || mCaptureSource != CaptureSource.SPOTIFY || mVisualizerConfig == null
+                || magnitudes == null || magnitudes.length != 512 || !Float.isFinite(peak)) return;
+        float[] visual = new float[512]; int[] spectrum = new int[512];
+        for (int i=0;i<512;i++) {
+            float value = magnitudes[i];
+            if (!Float.isFinite(value)) return;
+            visual[i] = Math.max(0, Math.min(1, value));
+            spectrum[i] = Math.round(4095 * visual[i]);
         }
-        if (mVisualizerConfig == null) return;
-        long now = SystemClock.elapsedRealtime();
-        if (magnitudes != null && magnitudes.length > 0) {
-            int[] emptyFft = new int[0];
-            PendingFrame frame = new PendingFrame(
-                magnitudes,
-                emptyFft,
-                emptyFft,
-                peak,
-                peak,
-                peak,
-                mVisualizerConfig,
-                mPresetConfigVersion.get(),
-                now
-            );
-            synchronized (mVisualizerPendingFrames) {
-                mVisualizerPendingFrames.addLast(frame);
-                dispatchDueFrames(mVisualizerPendingFrames);
-            }
-        }
+        float safePeak = Math.max(0, Math.min(1, peak));
+        // Visual-only provider callback; existing output consent and watchdog gates still apply.
+        enqueuePendingFrame(new PendingFrame(visual, spectrum.clone(), spectrum, safePeak, safePeak, 0,
+                mVisualizerConfig, mPresetConfigVersion.get(), generation, SystemClock.elapsedRealtime()));
     }
 
     private java.net.DatagramSocket mNetworkSocket;
@@ -1879,10 +1897,12 @@ public class AudioCaptureService extends Service {
                             pcm[i] = (short) ((buffer[i * 2] & 0xFF) | (buffer[i * 2 + 1] << 8));
                         }
                         
-                        AudioProcessor.AudioFrameResult result = mAudioProcessor.processAudioFrame(pcm, samples, mVisualizerConfig, mHapticEnabled ? mHapticRange : null, mFlashlightEnabled ? mFlashlightRange : null, true);
+                        int frameConfigVersion = mPresetConfigVersion.get();
+                        AudioProcessor.VisualizerConfig frameConfig = mVisualizerConfig;
+                        AudioProcessor.AudioFrameResult result = mAudioProcessor.processAudioFrame(pcm, samples, frameConfig, mHapticEnabled ? mHapticRange : null, mFlashlightEnabled ? mFlashlightRange : null, true);
                         if (result != null && mCapturing && generation == mMusicGeneration.get()) {
-                            PendingFrame frame = new PendingFrame(result.uniqueMagnitudes, result.rawFFT, result.decayedFFT, result.hapticPeak, result.uiPeak, result.flashlightPeak, mVisualizerConfig, mPresetConfigVersion.get(), SystemClock.elapsedRealtime() + mLatencyCompensationMs);
-                            synchronized(mVisualizerPendingFrames) { mVisualizerPendingFrames.addLast(frame); dispatchDueFrames(mVisualizerPendingFrames); }
+                            PendingFrame frame = new PendingFrame(result.uniqueMagnitudes, result.rawFFT, result.decayedFFT, result.hapticPeak, result.uiPeak, result.flashlightPeak, frameConfig, frameConfigVersion, generation, SystemClock.elapsedRealtime() + mLatencyCompensationMs);
+                            enqueuePendingFrame(frame);
                         }
 
                         // Try to get another packet immediately without blocking too much
@@ -1998,8 +2018,8 @@ public class AudioCaptureService extends Service {
 
     private short[] mWaveformHopBuffer = new short[0];
 
-    private void processVisualizerWaveform(byte[] waveform, int samplingRate) {
-        if (!mCapturing || mVisualizerConfig == null) return;
+    private void processVisualizerWaveform(byte[] waveform, int samplingRate, int generation) {
+        if (!mCapturing || generation != mMusicGeneration.get() || mVisualizerConfig == null) return;
         int effectiveSampleRate = samplingRate > 100000 ? (samplingRate / 1000) : (samplingRate > 0 ? samplingRate : 44100);
         mAudioProcessor.updateFFTSize(effectiveSampleRate);
         
@@ -2010,14 +2030,13 @@ public class AudioCaptureService extends Service {
             mWaveformHopBuffer[i] = (short) (((waveform[i] & 0xFF) - 128) << 8);
         }
         
-        AudioProcessor.AudioFrameResult result = mAudioProcessor.processAudioFrame(mWaveformHopBuffer, waveform.length, mVisualizerConfig, mHapticEnabled ? mHapticRange : null, mFlashlightEnabled ? mFlashlightRange : null, false);
+        int frameConfigVersion = mPresetConfigVersion.get();
+        AudioProcessor.VisualizerConfig frameConfig = mVisualizerConfig;
+        AudioProcessor.AudioFrameResult result = mAudioProcessor.processAudioFrame(mWaveformHopBuffer, waveform.length, frameConfig, mHapticEnabled ? mHapticRange : null, mFlashlightEnabled ? mFlashlightRange : null, false);
         sendPcmToPc(mWaveformHopBuffer, waveform.length);
         if (result == null) return;
-        PendingFrame frame = new PendingFrame(result.uniqueMagnitudes, result.rawFFT, result.decayedFFT, result.hapticPeak, result.uiPeak, result.flashlightPeak, mVisualizerConfig, mPresetConfigVersion.get(), SystemClock.elapsedRealtime() + mLatencyCompensationMs);
-        synchronized (mVisualizerPendingFrames) { 
-            mVisualizerPendingFrames.addLast(frame); 
-            dispatchDueFrames(mVisualizerPendingFrames); 
-        }
+        PendingFrame frame = new PendingFrame(result.uniqueMagnitudes, result.rawFFT, result.decayedFFT, result.hapticPeak, result.uiPeak, result.flashlightPeak, frameConfig, frameConfigVersion, generation, SystemClock.elapsedRealtime() + mLatencyCompensationMs);
+        enqueuePendingFrame(frame);
     }
 
     private volatile boolean mIntegratedMusicReady;
@@ -2049,14 +2068,16 @@ public class AudioCaptureService extends Service {
         submitIntegratedMusicPcm(mono, sampleRate, null, null);
     }
     public void submitIntegratedMusicPcm(short[] mono, int sampleRate, short[] left, short[] right) {
+        int generation = mMusicGeneration.get();
         boolean acceptsMusicPcm = (mCaptureSource == CaptureSource.SIMPMUSIC)
                 || (mCaptureSource == CaptureSource.SMART && (mSmartSource == null || !mSmartSource.isDatabasePlayback()));
         if (!mIntegratedMusicReady || !mCapturing || !acceptsMusicPcm || mono.length == 0
                 || mono.length > 8192 || sampleRate < 8000 || sampleRate > 192000) return;
         boolean stereo = com.glyphix.app.logic.worlds.StereoVisualPreview.requested()
                 && left != null && right != null && left.length == mono.length && right.length == mono.length;
-        mMusicFrame.set(new IntegratedMusicFrame(mono.clone(), sampleRate, mMusicGeneration.get(),
-                stereo ? left.clone() : null, stereo ? right.clone() : null));
+        IntegratedMusicFrame next = new IntegratedMusicFrame(mono.clone(), sampleRate, generation,
+                stereo ? left.clone() : null, stereo ? right.clone() : null);
+        mMusicFrame.updateAndGet(current -> generation == mMusicGeneration.get() && mCapturing ? next : current);
         scheduleIntegratedMusicDrain();
     }
     private void scheduleIntegratedMusicDrain() {
@@ -2086,19 +2107,18 @@ public class AudioCaptureService extends Service {
             // Stereo values are only consumed locally and never sent to PC or Live Mesh.
             com.glyphix.app.logic.worlds.StereoVisualPreview.offer(frame.left, frame.right, frame.sampleRate, SystemClock.elapsedRealtime());
             sendPcmToPc(frame.samples, frame.samples.length);
+            int frameConfigVersion = mPresetConfigVersion.get();
+            AudioProcessor.VisualizerConfig frameConfig = mVisualizerConfig;
             AudioProcessor.AudioFrameResult result = mAudioProcessor.processAudioFrame(
-                    frame.samples, frame.samples.length, mVisualizerConfig,
+                    frame.samples, frame.samples.length, frameConfig,
                     mHapticEnabled ? mHapticRange : null,
                     mFlashlightEnabled ? mFlashlightRange : null, true);
             if (result != null) {
                 PendingFrame pending = new PendingFrame(result.uniqueMagnitudes, result.rawFFT,
                         result.decayedFFT, result.hapticPeak, result.uiPeak, result.flashlightPeak,
-                        mVisualizerConfig, mPresetConfigVersion.get(),
+                        frameConfig, frameConfigVersion, frame.generation,
                         SystemClock.elapsedRealtime() + mLatencyCompensationMs);
-                synchronized (mVisualizerPendingFrames) {
-                    mVisualizerPendingFrames.addLast(pending);
-                    dispatchDueFrames(mVisualizerPendingFrames);
-                }
+                enqueuePendingFrame(pending);
             }
         } finally {
             mMusicDrainPosted.set(false);
@@ -2119,14 +2139,13 @@ public class AudioCaptureService extends Service {
             if (!mCapturing || generation != mMusicGeneration.get()) break;
             
             sendPcmToPc(hop, read);
-            AudioProcessor.AudioFrameResult result = mAudioProcessor.processAudioFrame(hop, read, mVisualizerConfig, mHapticEnabled ? mHapticRange : null, mFlashlightEnabled ? mFlashlightRange : null, true);
+            int frameConfigVersion = mPresetConfigVersion.get();
+            AudioProcessor.VisualizerConfig frameConfig = mVisualizerConfig;
+            AudioProcessor.AudioFrameResult result = mAudioProcessor.processAudioFrame(hop, read, frameConfig, mHapticEnabled ? mHapticRange : null, mFlashlightEnabled ? mFlashlightRange : null, true);
             if (result == null) continue;
             if (!mCapturing || generation != mMusicGeneration.get()) break;
-            PendingFrame frame = new PendingFrame(result.uniqueMagnitudes, result.rawFFT, result.decayedFFT, result.hapticPeak, result.uiPeak, result.flashlightPeak, mVisualizerConfig, mPresetConfigVersion.get(), SystemClock.elapsedRealtime() + mLatencyCompensationMs);
-            synchronized(mVisualizerPendingFrames) { 
-                mVisualizerPendingFrames.addLast(frame); 
-                dispatchDueFrames(mVisualizerPendingFrames); 
-            }
+            PendingFrame frame = new PendingFrame(result.uniqueMagnitudes, result.rawFFT, result.decayedFFT, result.hapticPeak, result.uiPeak, result.flashlightPeak, frameConfig, frameConfigVersion, generation, SystemClock.elapsedRealtime() + mLatencyCompensationMs);
+            enqueuePendingFrame(frame);
         }
         Log.d(TAG, "Exited capture loop");
     }

@@ -13,8 +13,8 @@ public final class LauncherPolicy {
 
     /** Keep system, security and known supervision tools freely reachable in the launcher. */
     public static boolean eligibleForGate(String packageName, String label, boolean systemApp) {
-        if (systemApp || packageName == null || packageName.isBlank() || label == null
-                || label.isBlank() || packageName.equals("com.glyphix.app")) return false;
+        if (systemApp || packageName == null || packageName.trim().isEmpty() || label == null
+                || label.trim().isEmpty() || packageName.equals("com.glyphix.app")) return false;
         String identity = (packageName + " " + label).toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
         for (String marker : new String[]{"qustodio", "familylink", "parental", "parentcontrol", "familycontrol", "kidscontrol",
                 "screentime", "supervision", "devicepolicy", "devicemanagement", "deviceadmin", "security", "antivirus",

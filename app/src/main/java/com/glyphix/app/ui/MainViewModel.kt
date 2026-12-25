@@ -356,6 +356,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             .edit { putBoolean("hide_novelty_mode", hidden) }
     }
 
+    private val _overlayOpacity = MutableStateFlow(com.glyphix.app.util.OverlayAppearance.DEFAULT_OPACITY)
+    val overlayOpacity = _overlayOpacity.asStateFlow()
+    fun setOverlayOpacity(percent: Int) {
+        val safe = com.glyphix.app.util.OverlayAppearance.percent(percent)
+        _overlayOpacity.value = safe
+        MainActivity.serviceStatic?.setOverlayOpacity(safe)
+        ctx.getSharedPreferences("viz_prefs", Context.MODE_PRIVATE).edit { putInt("overlay_opacity_percent", safe) }
+    }
+
     private val _overlayWidth = MutableStateFlow(120)
     val overlayWidth = _overlayWidth.asStateFlow()
     fun setOverlayWidth(width: Int) {
@@ -2594,6 +2603,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _overlayTopEnabled.value = prefs.getBoolean("overlay_top_enabled", true)
         _overlayBottomEnabled.value = prefs.getBoolean("overlay_bottom_enabled", false)
         _overlayWidth.value = prefs.getInt("overlay_width", 120)
+        _overlayOpacity.value = com.glyphix.app.util.OverlayAppearance.percent(prefs.getInt("overlay_opacity_percent", com.glyphix.app.util.OverlayAppearance.DEFAULT_OPACITY))
         _overlayHeight.value = prefs.getInt("overlay_height", 12)
         _overlayHeightBottom.value = prefs.getInt("overlay_height_bottom", 12)
         _overlayYOffset.value = prefs.getInt("overlay_y_offset", 2)

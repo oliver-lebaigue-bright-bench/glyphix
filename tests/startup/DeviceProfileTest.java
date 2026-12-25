@@ -43,6 +43,14 @@ public final class DeviceProfileTest {
         for (String model : new String[] {null, "", "Pixel 9", "Phone 3ab", "FAKE-A059P"}) {
             equal(DeviceProfile.DEVICE_UNKNOWN, DeviceProfile.detectModel(model));
         }
+        equal(true, DeviceProfile.isPreviewOnlyLite("A001T", "", ""));
+        equal(true, DeviceProfile.isPreviewOnlyLite("Nothing Phone (3a) Lite", "", ""));
+        equal(true, DeviceProfile.isPreviewOnlyLite("", "Galaxian", ""));
+        equal(false, DeviceProfile.isPreviewOnlyLite("FAKE-A001T", "", ""));
+        equal(false, DeviceProfile.isPreviewOnlyLite("A059", "Asteroids", ""));
+        equal(DeviceProfile.DEVICE_UNKNOWN, DeviceProfile.detectDeviceFields("A001T", "Asteroids", ""));
+        equal(DeviceProfile.DEVICE_UNKNOWN, DeviceProfile.detectDeviceFields("", "Galaxian", ""));
+        equal(0, DeviceProfile.getLedCount(DeviceProfile.detectDeviceFields("A001T", "", "")));
         equal(Mode.BEAT, PreferenceValues.enumOrDefault(Mode.class, "BEAT", Mode.MAX));
         equal(Mode.MAX, PreferenceValues.enumOrDefault(Mode.class, null, Mode.MAX));
         equal(Mode.MAX, PreferenceValues.enumOrDefault(Mode.class, "removed-beta-mode", Mode.MAX));

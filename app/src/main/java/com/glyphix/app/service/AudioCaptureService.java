@@ -387,6 +387,7 @@ public class AudioCaptureService extends Service {
     public void setLensVisualizerBarCount(int count) { mLensVisualizerBarCount = count; if (mLensVisualizerView != null) mLensVisualizerView.setBarCount(count); }
     public void setLensVisualizerSensitivity(float sensitivity) { mLensVisualizerSensitivity = sensitivity; if (mLensVisualizerView != null) mLensVisualizerView.setSensitivity(sensitivity); }
     
+    private volatile int mOverlayOpacity = com.glyphix.app.util.OverlayAppearance.DEFAULT_OPACITY;
     private int mOverlayWidth = 120;
     private int mOverlayHeight = 12;
     private int mOverlayHeightBottom = 12;
@@ -671,6 +672,7 @@ public class AudioCaptureService extends Service {
         mDisableGlyphsWhenSilent = appPrefs.getBoolean("disable_glyphs_when_silent", false);
         mOverlayEnabled = appPrefs.getBoolean("overlay_enabled", false);
         mOverlayWidth = appPrefs.getInt("overlay_width", 120);
+        mOverlayOpacity = com.glyphix.app.util.OverlayAppearance.percent(appPrefs.getInt("overlay_opacity_percent", com.glyphix.app.util.OverlayAppearance.DEFAULT_OPACITY));
         mOverlayHeight = appPrefs.getInt("overlay_height", 12);
         mOverlayYOffset = appPrefs.getInt("overlay_y_offset", 2);
         mOverlaySensitivity = appPrefs.getFloat("overlay_sensitivity", 1.0f);
@@ -985,6 +987,11 @@ public class AudioCaptureService extends Service {
     public void setOverlayBottomEnabled(boolean enabled) {
         mOverlayBottomEnabled = enabled;
         if (mWorkerHandler != null) mWorkerHandler.post(this::updateOverlayVisibility);
+    }
+
+    public void setOverlayOpacity(int percent) {
+        mOverlayOpacity = com.glyphix.app.util.OverlayAppearance.percent(percent);
+        mMainHandler.post(() -> { if (mOverlayView != null) mOverlayView.setOpacity(mOverlayOpacity); });
     }
 
     public void setOverlayWidth(int width) {
@@ -2435,7 +2442,7 @@ public class AudioCaptureService extends Service {
                     params.width = overlayWidthPx; params.height = overlayHeightPx; params.y = overlayYOffsetPx;
                     try { mWindowManager.updateViewLayout(mOverlayView, params); } catch (Exception ignored) {}
                 }
-                mOverlayView.setTopEnabled(mOverlayTopEnabled); mOverlayView.setBottomEnabled(mOverlayBottomEnabled); mOverlayView.setHeights(Math.round(mOverlayHeight * density), Math.round(mOverlayHeightBottom * density)); mOverlayView.setTopSensitivity(mOverlaySensitivity); mOverlayView.setBottomSensitivity(mOverlaySensitivityBottom);
+                mOverlayView.setOpacity(mOverlayOpacity); mOverlayView.setTopEnabled(mOverlayTopEnabled); mOverlayView.setBottomEnabled(mOverlayBottomEnabled); mOverlayView.setHeights(Math.round(mOverlayHeight * density), Math.round(mOverlayHeightBottom * density)); mOverlayView.setTopSensitivity(mOverlaySensitivity); mOverlayView.setBottomSensitivity(mOverlaySensitivityBottom);
             } else if (mOverlayView != null) { try { mWindowManager.removeView(mOverlayView); } catch (Exception ignored) {} mOverlayView = null; }
             if (mLensVisualizerEnabled && mCapturing) {
                 if (mLensVisualizerView == null) {

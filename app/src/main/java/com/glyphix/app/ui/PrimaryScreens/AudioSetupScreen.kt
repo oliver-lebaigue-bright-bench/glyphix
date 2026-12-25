@@ -304,7 +304,7 @@ fun AudioScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${DeviceProfile.deviceName(selectedDevice)} · $sourceLabel".uppercase(),
+                            text = "${if (DeviceProfile.isActualDevicePreviewOnlyLite()) "Phone (3a) Lite" else DeviceProfile.deviceName(selectedDevice)} · $sourceLabel".uppercase(),
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = NDot55FontFamily,
                                 letterSpacing = 1.1.sp
@@ -328,6 +328,7 @@ fun AudioScreen(
                             isRunning -> "Active · Tap Stop anytime"
                             glyphHwReady -> "Glyph LEDs connected & ready"
                             selectedDevice != DeviceProfile.DEVICE_UNKNOWN -> "Tap Start or Test LEDs"
+                            DeviceProfile.isActualDevicePreviewOnlyLite() -> "Screen-only preview · Glyph Light SDK support unavailable"
                             else -> "Preview mode (non-Nothing device)"
                         }
                         Text(

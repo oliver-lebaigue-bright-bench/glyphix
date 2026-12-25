@@ -205,6 +205,7 @@
     <string name="lens_y_position">Vertical Position (Y)</string>
     <string name="lens_sensitivity">Lens Sensitivity</string>
     <string name="overlay_width">Overlay Width</string>
+    <string name="overlay_opacity">Overlay opacity</string>
     <string name="overlay_height">Overlay Height</string>
     <string name="overlay_height_bottom">Bottom Height</string>
     <string name="overlay_sensitivity">Overlay Sensitivity</string>

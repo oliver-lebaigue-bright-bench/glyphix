@@ -42,6 +42,7 @@ fun VisualsScreen(
         BackHandler { onDismiss() }
     }
     val overlayWidth by viewModel.overlayWidth.collectAsStateWithLifecycle()
+    val overlayOpacity by viewModel.overlayOpacity.collectAsStateWithLifecycle()
     val overlayHeight by viewModel.overlayHeight.collectAsStateWithLifecycle()
     val overlayHeightBottom by viewModel.overlayHeightBottom.collectAsStateWithLifecycle()
     val overlayYOffset by viewModel.overlayYOffset.collectAsStateWithLifecycle()
@@ -170,6 +171,12 @@ fun VisualsScreen(
                         modifier = Modifier.padding(top = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(stringResource(R.string.overlay_opacity), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Text("${overlayOpacity}%", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        }
+                        ExpressiveSlider(value = overlayOpacity.toFloat(), onValueChange = { viewModel.setOverlayOpacity(it.toInt()) }, valueRange = 20f..100f, modifier = Modifier.fillMaxWidth())
+
                         // Width Slider
                         Row(
                             modifier = Modifier.fillMaxWidth(),

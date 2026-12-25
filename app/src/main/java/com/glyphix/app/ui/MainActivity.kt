@@ -592,6 +592,7 @@ class MainActivity : ComponentActivity() {
             it.setOverlayTopEnabled(viewModel.overlayTopEnabled.value)
             it.setOverlayBottomEnabled(viewModel.overlayBottomEnabled.value)
             it.setOverlayWidth(viewModel.overlayWidth.value)
+            it.setOverlayOpacity(viewModel.overlayOpacity.value)
             it.setOverlayHeight(viewModel.overlayHeight.value)
             it.setOverlayHeightBottom(viewModel.overlayHeightBottom.value)
             it.setOverlayYOffset(viewModel.overlayYOffset.value)

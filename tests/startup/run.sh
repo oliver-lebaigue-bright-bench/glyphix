@@ -25,3 +25,5 @@ java -cp "$out/classes" SpotifyOAuthPolicyTest
 java -cp "$out/classes" MusicDeepLinkPolicyTest
 java com.sun.tools.javac.Main -d "$out/classes" app/src/main/java/com/glyphix/app/logic/network/LocalPcAddress.java tests/startup/LocalPcAddressTest.java
 java -cp "$out/classes" LocalPcAddressTest
+java com.sun.tools.javac.Main -d "$out/classes" app/src/main/java/com/glyphix/app/util/OverlayAppearance.java tests/startup/OverlayAppearanceTest.java
+java -cp "$out/classes" OverlayAppearanceTest

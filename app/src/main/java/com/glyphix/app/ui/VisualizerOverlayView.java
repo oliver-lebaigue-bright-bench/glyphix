@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.view.View;
+import com.glyphix.app.util.OverlayAppearance;
 
 public class VisualizerOverlayView extends View {
     private float[] mMagnitudes;
@@ -16,6 +17,7 @@ public class VisualizerOverlayView extends View {
     
     private long mLastDrawTime = 0;
     private int mColor = Color.WHITE;
+    private int mOpacity = OverlayAppearance.DEFAULT_OPACITY;
     
     private boolean mTopEnabled = true;
     private boolean mBottomEnabled = false;
@@ -26,14 +28,25 @@ public class VisualizerOverlayView extends View {
 
     public VisualizerOverlayView(Context context) {
         super(context);
-        mPaint.setColor(mColor);
+        updatePaintColor();
         mPaint.setStyle(Paint.Style.FILL);
         mPaint.setAntiAlias(true);
     }
 
     public void setColor(int color) {
         this.mColor = color;
-        mPaint.setColor(color);
+        updatePaintColor();
+        invalidate();
+    }
+
+    private void updatePaintColor() {
+        mPaint.setColor(mColor);
+        mPaint.setAlpha(OverlayAppearance.alpha(Color.alpha(mColor), mOpacity));
+    }
+
+    public void setOpacity(int percent) {
+        mOpacity = OverlayAppearance.percent(percent);
+        updatePaintColor();
         invalidate();
     }
 

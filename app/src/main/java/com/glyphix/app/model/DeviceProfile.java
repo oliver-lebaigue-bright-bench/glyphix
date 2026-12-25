@@ -32,6 +32,8 @@ public final class DeviceProfile {
 
     /** Matches model first, then falls back to Nothing hardware codenames in DEVICE / PRODUCT. */
     public static int detectDeviceFields(String model, String device, String product) {
+        // Phone (3a) Lite is identifiable but has no documented Glyph Developer Kit support.
+        if (isPreviewOnlyLite(model, device, product)) return DEVICE_UNKNOWN;
         int byModel = detectModel(model);
         if (byModel != DEVICE_UNKNOWN) {
             return byModel;
@@ -41,6 +43,20 @@ public final class DeviceProfile {
             return byDevice;
         }
         return detectCodename(product);
+    }
+
+    /** Display-only identity. Never associate this model with a physical Glyph channel map. */
+    public static boolean isPreviewOnlyLite(String model, String device, String product) {
+        return isLiteField(model) || isLiteField(device) || isLiteField(product);
+    }
+    private static boolean isLiteField(String value) {
+        if (value == null) return false;
+        String key = value.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
+        if (key.startsWith("NOTHING")) key = key.substring("NOTHING".length());
+        return key.equals("A001T") || key.equals("GALAXIAN") || key.equals("PHONE3ALITE");
+    }
+    public static boolean isActualDevicePreviewOnlyLite() {
+        return isPreviewOnlyLite(android.os.Build.MODEL, android.os.Build.DEVICE, android.os.Build.PRODUCT);
     }
 
     /** Exact model aliases prevent a Pro suffix or unrelated model matching another phone. */

@@ -1,16 +1,16 @@
-name: Glyphix 2 minified release QA (not for distribution)
+name: Glyphix 3 minified Essentials QA (not for distribution)
 on:
   push:
-    branches: [glyphix-2]
+    branches: [glyphix-3]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: glyphix-2-minified-qa-${{ github.ref }}
+  group: glyphix-3-minified-qa-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   release-qa:
-    if: github.ref == 'refs/heads/glyphix-2'
+    if: github.ref == 'refs/heads/glyphix-3'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -54,7 +54,7 @@ jobs:
           apk="${files[0]}"
           bt="$ANDROID_HOME/build-tools/37.0.0"
           cert=$(keytool -exportcert -keystore "$GLYPHIX_RELEASE_KEYSTORE" -storepass "$GLYPHIX_RELEASE_STORE_PASSWORD" -alias "$GLYPHIX_RELEASE_KEY_ALIAS" | sha256sum | cut -d' ' -f1)
-          if python3 tools/verify-christmas-apk.py "$apk" --build-tools "$bt" --expected-cert-sha256 "$cert" --expected-version 2.0.0 --expected-version-code 14 > "$RUNNER_TEMP/qa-verification.json"; then
+          if python3 tools/verify-christmas-apk.py "$apk" --build-tools "$bt" --expected-cert-sha256 "$cert" --expected-version 3.0.0 --expected-version-code 16 > "$RUNNER_TEMP/qa-verification.json"; then
             echo "QA certificate unexpectedly passed production verification"
             exit 1
           fi
@@ -100,7 +100,7 @@ jobs:
           adb -s "$serial" root
           timeout 40 adb -s "$serial" wait-for-device
           adb -s "$serial" shell wm dismiss-keyguard
-          python3 tests/christmas/android-runtime-smoke.py "$serial" "${apks[0]}"
+          python3 tests/essentials/android-runtime-smoke.py "$serial" "${apks[0]}"
       - name: Remove disposable APK and key
         if: always()
         run: |

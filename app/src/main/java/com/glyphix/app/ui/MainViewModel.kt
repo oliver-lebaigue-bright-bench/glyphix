@@ -49,6 +49,7 @@ import kotlin.math.pow
 import kotlin.math.sqrt
 
 enum class Tab(val label: String, val labelRes: Int) {
+    Device("Device", R.string.tab_device),
     Music("Music", R.string.tab_music),
     Audio("Audio", R.string.tab_audio), 
     Leaderboard("Leaderboard", R.string.tab_leaderboard),
@@ -1876,7 +1877,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ── Tab ───────────────────────────────────────────────────────────────────
-    val _selectedTab = MutableStateFlow(Tab.Audio)
+    val _selectedTab = MutableStateFlow(Tab.Device)
     val selectedTab = _selectedTab.asStateFlow()
     private val tabHistory = mutableListOf<Tab>()
 
@@ -1984,7 +1985,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         selectedDevice.value = targetDevice
         if (targetDevice == DeviceProfile.DEVICE_UNKNOWN && _selectedTab.value == Tab.Glyphs) {
-            _selectedTab.value = Tab.Audio
+            _selectedTab.value = Tab.Device
         }
         refreshPresets()
         reloadLatencyForCurrentRoute()

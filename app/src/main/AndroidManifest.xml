@@ -76,7 +76,8 @@
                     android:scheme="glyphix"
                     android:host="spotify-callback" />
             </intent-filter>
-        </activity>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/essentials_shortcuts" />
+    </activity>
 
         <activity
             android:name=".ui.AodActivity"
@@ -165,5 +166,12 @@
                 android:resource="@xml/visualizer_widget_info" />
         </receiver>
 
+        <service android:name=".service.EssentialsTileService" android:exported="true" android:icon="@drawable/ic_phone" android:label="@string/essentials_tile_label" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+        <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+    </service>
+    <receiver android:name=".widget.EssentialsWidget" android:exported="false" android:label="@string/essentials_widget_title">
+        <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+        <meta-data android:name="android.appwidget.provider" android:resource="@xml/essentials_widget_info" />
+    </receiver>
     </application>
 </manifest>

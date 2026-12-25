@@ -26,8 +26,8 @@ android {
         applicationId "com.glyphix.app"
         minSdk 26
         targetSdk 34
-        versionCode stableRequested ? 14 : 13
-        versionName stableRequested ? '2.0.0' : '2.0.0-dev'
+        versionCode stableRequested ? 16 : 15
+        versionName stableRequested ? '3.0.0' : '3.0.0-dev'
     }
 
     sourceSets {

@@ -248,6 +248,7 @@
     <string name="auth_failed">Authentication failed: %s</string>
     <string name="anonymous_user">Guest User</string>
     <string name="authenticated_user">Verified Account</string>
+    <string name="tab_device">Device</string>
     <string name="tab_audio">Audio</string>
     <string name="tab_leaderboard">Leaderboard</string>
     <string name="tab_spotify">Spotify</string>
@@ -309,6 +310,12 @@
     <string name="notification_flash_title">Notification light effect</string>
     <string name="notification_flash_desc">A brief Glyph light effect for a new notification while visualization is active.</string>
     <string name="flashlight_sensitivity_label">Sensitivity threshold: %.2f</string>
+    <string name="essentials_widget_title">Glyphix Essentials</string>
+    <string name="essentials_widget_open">Open your device dashboard</string>
+    <string name="essentials_widget_description">Last-reported battery level and one-tap device dashboard</string>
+    <string name="essentials_tile_label">Glyphix Device</string>
+    <string name="essentials_shortcut_device">Device dashboard</string>
+    <string name="essentials_shortcut_visualizer">Visualizer</string>
 </resources>
 
 

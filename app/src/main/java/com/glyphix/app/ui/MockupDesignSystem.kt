@@ -253,8 +253,8 @@ fun FloatingBottomBar(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {
-        val compact = maxWidth < 360.dp
-        val showSelectedLabel = maxWidth >= 380.dp
+        val compact = maxWidth < 420.dp
+        val showSelectedLabel = maxWidth >= 480.dp
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -529,6 +529,7 @@ private data class TabItem(
 )
 
 private fun getTabItem(tab: Tab): TabItem = when (tab) {
+    Tab.Device -> TabItem(Tab.Device, icon = Icons.Rounded.Smartphone, label = "Device")
     Tab.Music -> TabItem(Tab.Music, icon = Icons.Rounded.LibraryMusic, label = "Music")
     Tab.Audio -> TabItem(Tab.Audio, icon = Icons.Rounded.GraphicEq, label = "Audio")
     Tab.Leaderboard -> TabItem(Tab.Leaderboard, icon = Icons.Rounded.EmojiEvents, label = "Leaderboard")

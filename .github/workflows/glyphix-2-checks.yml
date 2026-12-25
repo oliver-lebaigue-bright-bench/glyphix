@@ -1,14 +1,14 @@
-name: Glyphix 2 foundation checks
+name: Glyphix 3 foundation checks
 on:
   push:
-    branches: [glyphix-2]
+    branches: [glyphix-3]
   pull_request:
-    branches: [glyphix-2]
+    branches: [glyphix-3]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: glyphix-2-checks-${{ github.ref }}
+  group: glyphix-3-checks-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   foundation:
@@ -25,6 +25,8 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: website/package-lock.json
+      - name: Test Essentials device readings
+        run: bash tests/essentials/run.sh
       - name: Test release, clock, envelope queue and Studio preview
         run: bash tests/v2/run.sh
       - name: Test SDK public contracts and interop

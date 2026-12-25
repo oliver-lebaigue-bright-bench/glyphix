@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="device" android:enabled="true" android:icon="@drawable/ic_phone" android:shortcutShortLabel="@string/tab_device" android:shortcutLongLabel="@string/essentials_shortcut_device">
+        <intent android:action="com.glyphix.app.OPEN_DEVICE" android:targetPackage="com.glyphix.app" android:targetClass="com.glyphix.app.ui.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="visualizer" android:enabled="true" android:icon="@drawable/ic_graphic_eq" android:shortcutShortLabel="@string/essentials_shortcut_visualizer">
+        <intent android:action="com.glyphix.app.OPEN_VISUALIZER" android:targetPackage="com.glyphix.app" android:targetClass="com.glyphix.app.ui.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="settings" android:enabled="true" android:icon="@drawable/ic_launcher_monochrome" android:shortcutShortLabel="@string/tab_settings">
+        <intent android:action="com.glyphix.app.OPEN_SETTINGS" android:targetPackage="com.glyphix.app" android:targetClass="com.glyphix.app.ui.MainActivity" />
+    </shortcut>
+</shortcuts>

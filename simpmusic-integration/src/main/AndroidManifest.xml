@@ -106,6 +106,7 @@
         <category android:name="android.intent.category.BROWSABLE" />
         <data android:host="lastfm-auth" android:scheme="wordbyword" />
       </intent-filter>
+        <meta-data android:name="android.app.shortcuts" android:resource="@xml/essentials_shortcuts" />
     </activity>
     <activity android:name=".ui.AodActivity" android:exported="false" android:screenOrientation="portrait" android:showWhenLocked="true" android:turnScreenOn="true" android:theme="@style/Theme.Glyphix" />
     <activity android:name=".util.PermissionTrampolineActivity" android:theme="@style/Theme.Transparent" android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true" android:exported="false" />
@@ -197,7 +198,14 @@
     <activity android:name="moe.rukamori.archivetune.musicrecognition.MusicRecognitionTileActionActivity" android:enabled="false" />
     <activity android:name="moe.rukamori.archivetune.ui.screens.settings.PoTokenExtractionActivity" android:enabled="false" />
     <activity android:name="moe.rukamori.archivetune.discord.DiscordOAuthCallbackActivity" android:enabled="false" />
-  </application>
+      <service android:name=".service.EssentialsTileService" android:exported="true" android:icon="@drawable/ic_phone" android:label="@string/essentials_tile_label" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+        <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE" /></intent-filter>
+    </service>
+    <receiver android:name=".widget.EssentialsWidget" android:exported="false" android:label="@string/essentials_widget_title">
+        <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+        <meta-data android:name="android.appwidget.provider" android:resource="@xml/essentials_widget_info" />
+    </receiver>
+    </application>
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
   <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />

@@ -105,6 +105,9 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_REQUEST_START = "request_start"
+        const val ACTION_OPEN_DEVICE = "com.glyphix.app.OPEN_DEVICE"
+        const val ACTION_OPEN_VISUALIZER = "com.glyphix.app.OPEN_VISUALIZER"
+        const val ACTION_OPEN_SETTINGS = "com.glyphix.app.OPEN_SETTINGS"
         var serviceStatic: AudioCaptureService? = null
     }
 
@@ -328,6 +331,7 @@ class MainActivity : ComponentActivity() {
         // deferred until explicit acceptance; standalone builds need no hook.
         (application as? TermsApplicationStartup)?.initializeAfterTerms()
         startedAfterTerms = true
+        routeEssentials(getIntent())
 
         try {
             FirebaseDatabase.getInstance().setPersistenceEnabled(true)
@@ -673,6 +677,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun routeEssentials(intent: Intent?): Boolean {
+        val tab = when (intent?.action) {
+            ACTION_OPEN_DEVICE -> Tab.Device
+            ACTION_OPEN_VISUALIZER -> Tab.Audio
+            ACTION_OPEN_SETTINGS -> Tab.Settings
+            else -> return false
+        }
+        viewModel.selectTab(tab)
+        return true
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (!startedAfterTerms || !TermsStore.hasAccepted(this)) {
@@ -680,6 +695,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         setIntent(intent)
+        if (routeEssentials(intent)) return
         com.glyphix.app.music.MusicIntegration.feature?.onIntent(intent)
         intent.data?.let { uri ->
             if (uri.scheme == "glyphix" && uri.host == "spotify-callback") {
@@ -783,6 +799,7 @@ internal fun GlyphixApp(
     val developerModeEnabled by viewModel.developerModeEnabled.collectAsStateWithLifecycle()
 
     val screenTitle = when (selectedTab) {
+        Tab.Device -> "Glyphix"
         Tab.Music -> "Music"
         Tab.Audio -> "Glyphix"
         Tab.Leaderboard -> "Leaderboard"
@@ -869,6 +886,11 @@ internal fun GlyphixApp(
                     }
             ) {
                 when (tab) {
+                    Tab.Device -> EssentialsScreen(
+                        active = selectedTab == Tab.Device && visibleTabs.getOrNull(pagerState.currentPage) == Tab.Device,
+                        padding = pagePadding,
+                        onNavigate = { viewModel.selectTab(it) }
+                    )
                     Tab.Audio -> {
                         val latencyMs by viewModel.latencyMs.collectAsStateWithLifecycle()
                         val latencyPresets by viewModel.latencyPresets.collectAsStateWithLifecycle()

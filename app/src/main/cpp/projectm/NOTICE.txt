@@ -1,0 +1,9 @@
+Glyphix optional projectM Android visual-only preview
+projectM 4.1.8 is LGPL-2.1-or-later; its source release, copyright notices and
+authors are provided alongside this notice. Upstream: https://github.com/projectM-visualizer/projectm
+Glyphix's JNI wrapper and original preset are MIT. This integration uses shared
+libraries; the LGPL library can be replaced by rebuilding it with the Android NDK
+and repackaging/re-signing your copy. Reverse engineering to debug modifications
+to the LGPL library is permitted. Android application-signing restrictions still
+apply (a personally re-signed APK is not an update to an officially signed app).
+Build/relink instructions: Docs/projectm-android.md in the Glyphix source tree.

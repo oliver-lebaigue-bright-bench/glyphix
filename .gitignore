@@ -26,3 +26,6 @@ dist/
 # Local native LedFx test output
 /tests/ledfx-native/bin/
 /tests/ledfx-native/obj/
+
+# Local Android CMake build output
+**/.cxx/

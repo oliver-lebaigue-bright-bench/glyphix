@@ -26,3 +26,8 @@
 -dontwarn java.beans.IntrospectionException
 -dontwarn java.beans.Introspector
 -dontwarn java.beans.PropertyDescriptor
+
+# JNI entrypoints for the optional native projectM Worlds preview.
+-keep class com.glyphix.app.logic.worlds.ProjectMPreview {
+    native <methods>;
+}

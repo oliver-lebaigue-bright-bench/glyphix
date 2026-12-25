@@ -1,0 +1,27 @@
+// Optional Android NDK feature. Normal builds do not need CMake, NDK, or source downloads.
+if (providers.gradleProperty('glyphixProjectMAndroid').orNull == 'true') {
+    def prepared = file('../.artifacts/projectm-android')
+    def source = new File(prepared, 'libprojectM-4.1.8')
+    if (!new File(source, 'CMakeLists.txt').isFile() ||
+            !new File(prepared, 'notices/projectm/libprojectM-4.1.8.tar.gz').isFile()) {
+        throw new GradleException('Run scripts/prepare-projectm-android.sh first.')
+    }
+    android {
+        ndkVersion "27.3.13750724"
+        defaultConfig {
+            externalNativeBuild {
+                cmake {
+                    arguments "-DGLYPHIX_PROJECTM_SOURCE=${source.absolutePath}", '-DANDROID_STL=c++_shared'
+                    targets 'glyphix_projectm_preview', 'projectM'
+                }
+            }
+        }
+        externalNativeBuild {
+            cmake {
+                path file('src/main/cpp/projectm/CMakeLists.txt')
+                version '3.22.1'
+            }
+        }
+        sourceSets.main.assets.srcDir(new File(prepared, 'notices'))
+    }
+}

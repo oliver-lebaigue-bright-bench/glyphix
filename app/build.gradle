@@ -184,3 +184,5 @@ dependencies {
     // 9. Debugging
     debugImplementation 'androidx.compose.ui:ui-tooling'
 }
+
+apply from: "projectm-android.gradle"

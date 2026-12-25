@@ -1,6 +1,10 @@
 package com.glyphix.app.ui.PrimaryScreens
 
 import android.animation.ValueAnimator
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -31,12 +35,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.glyphix.app.logic.mesh.MeshViewerController
 import com.glyphix.app.logic.mesh.MeshLocalHost
 import com.glyphix.app.logic.worlds.StereoVisualPreview
+import com.glyphix.app.logic.worlds.ProjectMPreview
 import com.glyphix.app.logic.worlds.WorldEnvelope
 import com.glyphix.app.logic.worlds.WorldGeometry
 import com.glyphix.app.logic.worlds.WorldMotion
 import com.glyphix.app.ui.GlyphixBackButton
 import com.glyphix.app.ui.MockupCard
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -58,6 +65,10 @@ internal fun WorldsScreen(onDismiss: () -> Unit, localVisuals: () -> FloatArray 
     var fromMesh by remember { mutableStateOf(false) }
     var fromLocal by remember { mutableStateOf(false) }
     var paused by remember { mutableStateOf(false) }
+    // Never automatically enable the optional renderer, even across a recreation.
+    var projectMEnabled by remember { mutableStateOf(false) }
+    var projectMFrame by remember { mutableStateOf<Bitmap?>(null) }
+    var projectMFailed by remember { mutableStateOf(false) }
     var demoLeft by rememberSaveable { mutableFloatStateOf(.65f) }
     var demoRight by rememberSaveable { mutableFloatStateOf(.35f) }
     var code by remember { mutableStateOf("") }
@@ -65,6 +76,7 @@ internal fun WorldsScreen(onDismiss: () -> Unit, localVisuals: () -> FloatArray 
     var envelope by remember { mutableStateOf(WorldEnvelope.silence()) }
     var frame by remember { mutableStateOf(motion.reset()) }
     val scene = WorldGeometry.Scene.values()[sceneIndex.coerceIn(0, 2)]
+    val showProjectM = projectMEnabled && fromLocal && active && !paused
     val reduced = reduceMotion || systemReduced
 
     fun clear(disconnect: Boolean = true) {
@@ -73,6 +85,7 @@ internal fun WorldsScreen(onDismiss: () -> Unit, localVisuals: () -> FloatArray 
         viewerState = viewer.state()
         envelope = WorldEnvelope.silence()
         frame = motion.reset()
+        projectMFrame = null
     }
     fun leave() {
         clear()
@@ -128,6 +141,35 @@ internal fun WorldsScreen(onDismiss: () -> Unit, localVisuals: () -> FloatArray 
         }
     }
 
+    // The JNI worker owns the offscreen EGL context and always releases it on
+    // cancellation, including when the app is backgrounded or the source changes.
+    LaunchedEffect(showProjectM, reduced) {
+        projectMFrame = null
+        projectMFailed = false
+        if (!showProjectM) return@LaunchedEffect
+        withContext(Dispatchers.IO) {
+            val engine = ProjectMPreview.open()
+            if (engine == null) {
+                withContext(Dispatchers.Main) { projectMFailed = true }
+                return@withContext
+            }
+            try {
+                do {
+                    val energy = if (reduced) 0f else envelope.energy()
+                    val pixels = engine.render(energy)
+                    if (pixels == null) {
+                        withContext(Dispatchers.Main) { projectMFailed = true; projectMFrame = null }
+                        break
+                    }
+                    val bitmap = Bitmap.createBitmap(pixels, ProjectMPreview.WIDTH, ProjectMPreview.HEIGHT, Bitmap.Config.ARGB_8888)
+                    withContext(Dispatchers.Main) { projectMFrame = bitmap }
+                    if (reduced) break
+                    delay(WorldMotion.MIN_INTERVAL_MS)
+                } while (true)
+            } finally { engine.close() }
+        }
+    }
+
     Column(
         modifier = Modifier.fillMaxSize()
             .statusBarsPadding()
@@ -147,19 +189,28 @@ internal fun WorldsScreen(onDismiss: () -> Unit, localVisuals: () -> FloatArray 
         MockupCard {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
-                    Text(worldTitle(scene), style = MaterialTheme.typography.titleLarge)
-                    Text(worldDescription(scene), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (showProjectM && projectMFrame != null) "projectM" else worldTitle(scene), style = MaterialTheme.typography.titleLarge)
+                    Text(if (showProjectM && projectMFrame != null) "Gentle visual-envelope preview" else worldDescription(scene), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(if (paused) "PAUSED" else if (reduced) "STILL" else "GENTLE", style = MaterialTheme.typography.labelSmall)
             }
             Spacer(Modifier.height(12.dp))
-            WorldCanvas(scene, frame)
+            val nativeFrame = if (showProjectM) projectMFrame else null
+            if (nativeFrame != null) {
+                Image(
+                    bitmap = nativeFrame.asImageBitmap(),
+                    contentDescription = "Dim projectM screen-only preview",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().height(144.dp).clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF151B22))
+                )
+            } else WorldCanvas(scene, frame)
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 WorldGeometry.Scene.values().forEachIndexed { index, item ->
                     FilterChip(
-                        selected = sceneIndex == index,
-                        onClick = { sceneIndex = index },
+                        selected = !showProjectM && sceneIndex == index,
+                        onClick = { sceneIndex = index; projectMEnabled = false },
                         label = { Text(worldTitle(item)) }
                     )
                 }
@@ -181,7 +232,7 @@ internal fun WorldsScreen(onDismiss: () -> Unit, localVisuals: () -> FloatArray 
                     Text("Reduced motion", style = MaterialTheme.typography.titleMedium)
                     Text(
                         if (systemReduced) "Enabled by the system animation-off setting."
-                        else "Keep the composition still. Gentle motion never changes the light or background.",
+                        else "Keep the composition still. Gentle preview stays dim and never controls physical lights.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -201,13 +252,28 @@ internal fun WorldsScreen(onDismiss: () -> Unit, localVisuals: () -> FloatArray 
             Text("Visual source", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !fromMesh && !fromLocal, onClick = { clear(); fromMesh = false; fromLocal = false; paused = false }, label = { Text("Reference") })
-                FilterChip(selected = fromLocal, onClick = { clear(); fromMesh = false; fromLocal = true; paused = false }, label = { Text("Capture") })
-                FilterChip(selected = fromMesh, onClick = { clear(); fromMesh = true; fromLocal = false; paused = false }, label = { Text("Live Mesh") })
+                FilterChip(selected = !fromMesh && !fromLocal, onClick = { clear(); fromMesh = false; fromLocal = false; projectMEnabled = false; paused = false }, label = { Text("Reference") })
+                FilterChip(selected = fromLocal, onClick = { clear(); fromMesh = false; fromLocal = true; projectMEnabled = false; paused = false }, label = { Text("Capture") })
+                FilterChip(selected = fromMesh, onClick = { clear(); fromMesh = true; fromLocal = false; projectMEnabled = false; paused = false }, label = { Text("Live Mesh") })
             }
             Spacer(Modifier.height(8.dp))
             if (fromLocal) {
                 Text("Existing capture", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                FilterChip(
+                    selected = projectMEnabled,
+                    onClick = { projectMEnabled = !projectMEnabled; projectMFrame = null },
+                    label = { Text("Optional projectM") }
+                )
+                Text(
+                    when {
+                        projectMEnabled && projectMFailed -> "Native projectM unavailable on this build or device. Showing the normal Worlds renderer."
+                        projectMEnabled && projectMFrame == null -> "Preparing optional screen-only renderer…"
+                        projectMEnabled -> "ProjectM preset · existing visual levels adjust dim brightness only. No raw audio, recording or light output."
+                        else -> "Optional projectM preset preview. Available in native-enabled builds; otherwise normal Worlds is used."
+                    },
+                    style = MaterialTheme.typography.bodySmall
+                )
                 Text("Uses already-computed visual levels. Start the regular visualizer first; silence is shown when capture stops. Real stereo is available only when the integrated SimpMusic source supplies two channels; other sources remain centred mono.", style = MaterialTheme.typography.bodySmall)
             } else if (!fromMesh) {
                 Text("Static stereo reference", style = MaterialTheme.typography.titleMedium)

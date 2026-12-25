@@ -1,0 +1,46 @@
+name: Glyphix 2 optional Android projectM
+on:
+  push:
+    branches: [glyphix-2]
+    paths:
+      - 'app/src/main/cpp/projectm/**'
+      - 'app/src/main/java/com/glyphix/app/logic/worlds/ProjectMPreview.java'
+      - 'app/src/main/java/com/glyphix/app/ui/PrimaryScreens/WorldsScreen.kt'
+      - 'app/projectm-android.gradle'
+      - 'scripts/prepare-projectm-android.sh'
+      - 'tests/projectm-android/**'
+      - '.github/workflows/glyphix-2-projectm-android.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          cmdline-tools-version: '16111833'
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'cmake;3.22.1' 'ndk;27.3.13750724'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: bash tests/projectm-android/run.sh
+      - run: bash scripts/prepare-projectm-android.sh
+      # Build native dependencies and compile the UI. Never sign, install or publish.
+      - run: bash gradlew :app:externalNativeBuildDebug :app:compileDebugKotlin :app:compileDebugJavaWithJavac -PglyphixProjectMAndroid=true --console=plain
+      - name: Confirm shared linking and Android soname
+        shell: bash
+        run: |
+          set -euo pipefail
+          count=0
+          while IFS= read -r -d '' library; do
+            readelf -d "$library" | grep -F '[libglyphix_projectm_4.so]'
+            count=$((count+1))
+          done < <(find app/.cxx app/build -name libglyphix_projectm_preview.so -type f -print0)
+          test "$count" -gt 0

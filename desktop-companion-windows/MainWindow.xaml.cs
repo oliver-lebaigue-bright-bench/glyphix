@@ -1533,6 +1533,7 @@ namespace GlyphixDesktopCompanion
         {
             StopLedFx();
             StopMesh();
+            _projectMWindow?.Close();
             _isStreaming = false;
             _connectedPhoneIp = null;
             _audioEngine.OnPcmChunkReady = null;
@@ -2659,6 +2660,7 @@ namespace GlyphixDesktopCompanion
         {
             StopLedFx();
             StopMesh();
+            _projectMWindow?.Close();
             CompositionTarget.Rendering -= OnRendering;
             _discoveryCts?.Cancel();
             SaveSettings();

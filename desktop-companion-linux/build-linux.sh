@@ -13,6 +13,11 @@ dotnet publish GlyphixDesktopCompanion.Linux.csproj \
     -p:IncludeNativeLibrariesForSelfExtract=true \
     -o "${OUT_DIR}"
 
+if [[ "${GLYPHIX_ENABLE_PROJECTM:-1}" == 1 ]]; then
+    case "${RID}:$(uname -m)" in linux-x64:x86_64|linux-arm64:aarch64) ;; *) echo 'Build projectM on a matching native architecture or use GLYPHIX_ENABLE_PROJECTM=0' >&2; exit 1;; esac
+    bash ../desktop-companion-shared/ProjectM/build-linux.sh "${OUT_DIR}/projectm"
+fi
+
 cp glyphix-companion.desktop "${OUT_DIR}/"
 cp Assets/app_icon.png "${OUT_DIR}/glyphix-companion.png"
 

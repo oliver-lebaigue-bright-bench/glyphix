@@ -3,7 +3,16 @@
 #define SDL_MAIN_HANDLED
 #define GL_SILENCE_DEPRECATION
 #include <SDL.h>
+#ifdef __APPLE__
 #include <OpenGL/gl3.h>
+#else
+#include <SDL_opengl.h>
+#include <SDL_opengl_glext.h>
+#endif
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 #include <projectM-4/projectM.h>
 #include <algorithm>
 #include <array>
@@ -117,8 +126,13 @@ int render() {
     // Initializing video only; never initialize audio or request capture.
     if (SDL_Init(SDL_INIT_VIDEO)!=0) return 2;
     struct Quit { ~Quit(){SDL_Quit();} } quit;
+#ifdef __APPLE__
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,4);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,1);
+#else
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,3);
+#endif
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS,SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);
@@ -127,6 +141,11 @@ int render() {
     struct Window{SDL_Window* w;~Window(){SDL_DestroyWindow(w);}} window{w};
     auto c=SDL_GL_CreateContext(w);
     if(!c) return 4;
+#ifndef __APPLE__
+    // GL 3.3 functions are extension-loaded on Windows and portable Linux contexts.
+    auto bindFramebuffer=reinterpret_cast<PFNGLBINDFRAMEBUFFERPROC>(SDL_GL_GetProcAddress("glBindFramebuffer"));
+    if(!bindFramebuffer) return 4;
+#endif
     struct Context{SDL_GLContext c;~Context(){SDL_GL_DeleteContext(c);}} context{c};
     int width=0,height=0; SDL_GL_GetDrawableSize(w,&width,&height);
     if(width!=W||height!=H) return 5;
@@ -159,7 +178,12 @@ int render() {
         // Clear pending errors from rendering, then check our bounded pixel read.
         projectm_opengl_render_frame(pm);
         for(int i=0;i<16 && glGetError()!=GL_NO_ERROR;i++) {}
-        glBindFramebuffer(GL_READ_FRAMEBUFFER,0); glReadBuffer(GL_BACK); glPixelStorei(GL_PACK_ALIGNMENT,1);
+#ifdef __APPLE__
+        glBindFramebuffer(GL_READ_FRAMEBUFFER,0);
+#else
+        bindFramebuffer(GL_READ_FRAMEBUFFER,0);
+#endif
+        glReadBuffer(GL_BACK); glPixelStorei(GL_PACK_ALIGNMENT,1);
         glReadPixels(0,0,W,H,GL_RGB,GL_UNSIGNED_BYTE,pixels.data());
         if(glGetError()!=GL_NO_ERROR||failed) return 10;
         // Dim the complete frame and limit temporal contrast per channel. Output is
@@ -175,4 +199,10 @@ int render() {
     }
 }
 }
-int main(){const int status=render(); if(status) std::fprintf(stderr,"Glyphix projectM renderer failed (stage %d)\n",status); return status;}
+int main(){
+#ifdef _WIN32
+    // Pipes carry arbitrary binary PCM/RGB bytes; CR/LF and Ctrl-Z must not be interpreted by CRT.
+    if(_setmode(_fileno(stdin),_O_BINARY)==-1 || _setmode(_fileno(stdout),_O_BINARY)==-1) return 1;
+#endif
+    const int status=render(); if(status) std::fprintf(stderr,"Glyphix projectM renderer failed (stage %d)\n",status); return status;
+}

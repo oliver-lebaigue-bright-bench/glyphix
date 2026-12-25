@@ -1,0 +1,78 @@
+name: Glyphix 2 projectM native QA (not a release)
+on:
+  push:
+    branches: [glyphix-2]
+    paths:
+      - 'desktop-companion-shared/ProjectM/**'
+      - 'desktop-companion-macos/ProjectM/**'
+      - 'desktop-companion-linux/**'
+      - 'desktop-companion-windows/**'
+      - 'tests/projectm/**'
+      - '.github/workflows/glyphix-2-projectm-native.yml'
+  workflow_dispatch:
+    inputs:
+      windows_native_smoke:
+        description: Run Windows GL 3.3 smoke only if the runner has a suitable graphics driver
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  linux-native:
+    if: github.ref == 'refs/heads/glyphix-2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false'
+      LIBGL_ALWAYS_SOFTWARE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Native X11 and Mesa build prerequisites
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends build-essential cmake pkg-config libgl-dev libglx-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxrender-dev libxinerama-dev libxxf86vm-dev libxss-dev libxkbcommon-dev libgl1-mesa-dri xvfb xauth libfontconfig1 libice6 libsm6 libxkbcommon-x11-0
+      - name: Build native projectM and actual Linux companion
+        run: |
+          dotnet build desktop-companion-linux/GlyphixDesktopCompanion.Linux.csproj -c Release --nologo
+          bash desktop-companion-shared/ProjectM/build-linux.sh desktop-companion-linux/bin/Release/net8.0/projectm
+      - name: Real isolated renderer and managed image smoke with silent data
+        run: |
+          base="$PWD/desktop-companion-linux/bin/Release/net8.0"
+          xvfb-run -a -s '-screen 0 640x480x24 -nolisten tcp' python3 tests/projectm/native_protocol.py "$base/projectm/glyphix-projectm-preview"
+          xvfb-run -a -s '-screen 0 640x480x24 -nolisten tcp' dotnet "$base/GlyphixDesktopCompanion.dll" --projectm-smoke-test
+  windows-native-build:
+    if: github.ref == 'refs/heads/glyphix-2'
+    runs-on: windows-2022
+    timeout-minutes: 35
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build actual Windows companion and pinned native DLL package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          dotnet build desktop-companion-windows/GlyphixDesktopCompanion.csproj -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Managed build failed' }
+          $base='desktop-companion-windows/bin/Release/net8.0-windows'
+          & ./desktop-companion-shared/ProjectM/build-windows.ps1 -OutputDirectory "$base/projectm"
+          foreach ($file in @('glyphix-projectm-preview.exe','SDL2.dll','glew32.dll','notices/projectM-LICENSE.txt','notices/libprojectM-4.1.8.tar.gz')) {
+            if (!(Test-Path -LiteralPath "$base/projectm/$file" -PathType Leaf)) { throw "Missing native package member $file" }
+          }
+      - name: Optional real native Windows renderer smoke (GL 3.3 required)
+        if: inputs.windows_native_smoke == true
+        shell: pwsh
+        run: |
+          $base='desktop-companion-windows/bin/Release/net8.0-windows'
+          python tests/projectm/native_protocol.py "$base/projectm/glyphix-projectm-preview.exe"
+          if ($LASTEXITCODE -ne 0) { throw 'Native renderer smoke failed' }
+          dotnet "$base/GlyphixDesktopCompanion.dll" --projectm-smoke-test
+          if ($LASTEXITCODE -ne 0) { throw 'Managed renderer smoke failed' }

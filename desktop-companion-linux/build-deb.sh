@@ -20,6 +20,11 @@ command -v dpkg-deb >/dev/null
 dotnet publish "$here/GlyphixDesktopCompanion.Linux.csproj" -c Release -r linux-x64 --self-contained true \
   -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false -p:ContinuousIntegrationBuild=true \
   -o "$publish" "${opts[@]}" --nologo
+# Opt in to the v2 native renderer when preparing a development DEB. It remains optional for legacy packaging.
+if [[ "${GLYPHIX_ENABLE_PROJECTM:-0}" == 1 ]]; then
+  test "$(uname -m)" = x86_64
+  bash "$root/desktop-companion-shared/ProjectM/build-linux.sh" "$publish/projectm"
+fi
 # Ensure the actual packaged executable, not a placeholder wrapper, identifies itself.
 test "$("$publish/GlyphixDesktopCompanion" --version)" = "Glyphix Desktop Companion $version (Linux)"
 # The source project excludes restricted font assets. Do not copy any font directories.

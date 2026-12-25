@@ -1,0 +1,8 @@
+Glyphix Worlds embeds a dynamically linked, unmodified projectM 4.1.8 library, copyright its contributors, GNU LGPL 2.1. See projectM-AUTHORS.txt, projectM-LICENSE.txt and the complete unmodified corresponding source archive with vendor sources and notices in this directory.
+Upstream: https://github.com/projectM-visualizer/projectm/releases/tag/v4.1.8
+A user may replace the dynamically linked projectM library with a compatible modified library, and may reverse engineer the Glyphix adapter to debug those modifications, as provided under LGPL. The adapter source and reproducible build instructions are part of the Glyphix repository.
+SDL2 2.32.10: copyright SDL contributors, zlib license. See SDL2-LICENSE.txt and included unmodified complete source archive.
+Upstream: https://github.com/libsdl-org/SDL/releases/tag/release-2.32.10
+Windows builds additionally use GLEW 2.2.0 (BSD/MIT/Khronos terms) for projectM's OpenGL loading. See GLEW-LICENSE.txt and included unmodified source archive.
+Upstream: https://github.com/nigels-com/glew/releases/tag/glew-2.2.0
+The adapter and original Glyphix preset are MIT. No third-party preset packs, audio recordings or media assets are bundled.

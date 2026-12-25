@@ -30,5 +30,6 @@
 
   <ItemGroup>
     <Compile Include="..\desktop-companion-shared\*.cs" Link="LiveMesh\%(Filename)%(Extension)" />
+    <Compile Include="..\desktop-companion-shared\ProjectM\*.cs" Link="ProjectM\%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

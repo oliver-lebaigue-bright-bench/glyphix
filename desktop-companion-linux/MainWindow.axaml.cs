@@ -1171,6 +1171,7 @@ namespace GlyphixDesktopCompanion
         {
             StopLedFx();
             StopMesh();
+            _projectMWindow?.Close();
             _isStreaming = false;
             _audioEngine.OnPcmChunkReady = null;
             _audioEngine.Stop();
@@ -2048,6 +2049,7 @@ namespace GlyphixDesktopCompanion
         {
             StopLedFx();
             StopMesh();
+            _projectMWindow?.Close();
             _renderTimer.Stop();
             _discoveryCts?.Cancel();
             SaveSettings();

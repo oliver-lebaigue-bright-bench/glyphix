@@ -54,7 +54,7 @@ jobs:
       - run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0'
       - uses: gradle/actions/setup-gradle@v4
       - name: Compile the phone app without a release signing key
-        run: bash gradlew :app:compileDebugKotlin :app:compileDebugJavaWithJavac --console=plain
+        run: bash tools/retry-ci-gradle.sh bash gradlew :app:compileDebugKotlin :app:compileDebugJavaWithJavac --console=plain
 
   native-companions:
     strategy:
@@ -109,4 +109,4 @@ jobs:
         with:
           gradle-version: '8.13'
       - name: Compile TV viewer against shared protocol
-        run: gradle -p tvApp :compileDebugJavaWithJavac --console=plain
+        run: bash tools/retry-ci-gradle.sh gradle -p tvApp :compileDebugJavaWithJavac --console=plain

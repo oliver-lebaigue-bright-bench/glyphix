@@ -84,3 +84,7 @@ Existing JVM suites `LightTimelineTest` and `TimelineCodecTest`, plus
 undo/redo, validation, stream bounds, serialization, legacy import, late data rejection,
 atomic replacement, debounce, restart, corrupted drafts and retry after a failed write.
 Physical Android testing is a separate acceptance gate.
+
+## Studio Live Show — screen-only synchronized preview
+
+Open Studio Live Show, explicitly confirm consent, and create a private one-use Live Mesh invitation. After viewers pair, Play copies the immutable timeline and sends eight bounded visual envelopes through the existing authenticated TLS host. Channels are grouped by order; intensity has a 35% cap and bounded 8-point change per 500 ms. No audio, account metadata, file data or physical light commands are included. Editing the draft does not change the running show. The host stops on close, foreground loss, viewer disconnect, end of show, explicit stop or 15-minute timeout. Two or more paired devices use the existing shared presentation clock, but physical timing remains to be tested. The sample pipeline is tested with numerical keyframes, not music or a live network.

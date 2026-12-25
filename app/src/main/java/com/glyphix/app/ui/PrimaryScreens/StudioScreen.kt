@@ -423,6 +423,8 @@ private fun StudioEditorContent(
             }
         }
 
+        StudioMeshShowCard(project)
+
         MockupCard {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Channels • ${tracks.size}/${LightTimeline.MAX_TRACKS}", style = MaterialTheme.typography.titleMedium)
